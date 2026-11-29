@@ -125,7 +125,8 @@ header { text-align: center; }
   aspect-ratio: 1 / 1;
   border-radius: 18px;
   overflow: hidden;
-  touch-action: none;
+  /* 允许页面滚动/双指缩放，但禁止双击缩放；确认层在棋盘外，不遮挡棋盘。 */
+  touch-action: manipulation;
   animation: boardIn 0.9s var(--ease-out) 0.08s both;
   box-shadow:
     inset 0 0 0 1px rgba(255, 235, 190, 0.06),
@@ -463,6 +464,68 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   line-height: 1.8;
 }
 
+/* ---------------- 手机端落子前确认（非模态，不遮挡棋盘） ---------------- */
+.pending-bar[hidden] { display: none; }
+.pending-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(18, 12, 8, 0.92);
+  border: 1px solid rgba(234, 200, 130, 0.22);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+  touch-action: manipulation;
+  /* 普通文档流，不是 fixed/overlay；不给棋盘加暗化或拦截层。 */
+}
+.pending-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+.pending-dot {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 235, 190, 0.45);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+.pending-dot.black {
+  background: radial-gradient(circle at 35% 30%, #3d2a15, #0f0a06 72%);
+}
+.pending-dot.white {
+  background: radial-gradient(circle at 35% 30%, #fffdf6, #e6d6c4 78%);
+}
+.pending-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  padding-bottom: max(0px, env(safe-area-inset-bottom));
+}
+.pending-actions button {
+  min-width: 72px;
+  min-height: 44px;
+  padding: 9px 14px;
+  touch-action: manipulation;
+}
+.pending-confirm {
+  background: linear-gradient(180deg, var(--accent), #c9985e);
+  color: #2a1808;
+  font-weight: 600;
+}
+.pending-cancel {
+  color: var(--text);
+  background: var(--btn-idle);
+}
+
 /* ---------------- 胜利弹层 ---------------- */
 .win-overlay {
   position: fixed; inset: 0;
@@ -572,6 +635,24 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   </div>
 
   <div class="controls">
+    <div id="pendingBar"
+         class="pending-bar"
+         role="group"
+         aria-label="落子前确认"
+         aria-live="polite"
+         hidden>
+      <span class="pending-info">
+        <span id="pendingDot" class="pending-dot" aria-hidden="true"></span>
+        <span id="pendingText">目标：黑方 · 第 1 列 · 第 1 行</span>
+      </span>
+      <span class="pending-actions">
+        <button id="pendingCancel" type="button" class="pending-cancel"
+                aria-label="取消选择，不落子">取消</button>
+        <button id="pendingConfirm" type="button" class="pending-confirm"
+                aria-label="在目标位置落子">落子</button>
+      </span>
+    </div>
+
     <div class="panel">
       <div class="row"><span class="label">游戏模式</span></div>
       <div class="seg mode-seg" id="modeSeg">
@@ -600,7 +681,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         </label>
       </div>
 
-      <div class="tip">双人模式：黑白轮流。人机模式：玩家执黑，AI 执白。<br>悔棋：双人回退一步；人机回退玩家与 AI 两步。</div>
+      <div class="tip">双人模式：黑白轮流。人机模式：玩家执黑，AI 执白。<br>悔棋：双人回退一步；人机回退玩家与 AI 两步。<br>手机端点空位只会选位，点“落子”才真正下。</div>
     </div>
 
     <div class="panel">
@@ -618,7 +699,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         <li>横、竖、斜连续 5 子即获胜。</li>
         <li>棋盘下满且无人获胜则判平局。</li>
         <li>最后一手有光环标记，胜利五子有发光连线。</li>
-        <li>桌面端悬停空位显示半透明落子预览；移动端点击落子。</li>
+        <li>桌面端悬停空位显示半透明落子预览；移动端点空位后先确认再落子。</li>
       </ul>
     </div>
   </div>
@@ -712,6 +793,11 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   const modalText = document.getElementById("modalTitle");
   const modalSub = document.getElementById("modalSub");
   const modalRestart = document.getElementById("modalRestart");
+  const pendingBar = document.getElementById("pendingBar");
+  const pendingDot = document.getElementById("pendingDot");
+  const pendingText = document.getElementById("pendingText");
+  const pendingCancel = document.getElementById("pendingCancel");
+  const pendingConfirm = document.getElementById("pendingConfirm");
   const modeSeg = document.getElementById("modeSeg");
   const diffSeg = document.getElementById("diffSeg");
   const modeButtons = {
@@ -741,6 +827,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   let prevMarker = null;           // 上一手标记（淡出）
   let hover = { x: 0, y: 0, alpha: 0, target: 0, vx: 0, vy: 0, tx: 0, ty: 0 };
   let hoverCell = null;
+  let pending = null;          // 触屏端待确认落子：{x,y,color,...}
+  let touchTap = null;         // 触屏 tap 识别
+  let suppressClickUntil = 0;  // 防止浏览器合成 click 双触发
 
   let running = false;
   let dirty = true;
@@ -1142,6 +1231,30 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     c.restore();
   }
 
+  /* 触屏端待确认落子：只画半透明棋子 + 柔和金圈，不改变真实棋盘。 */
+  function drawPendingPreview(c, now) {
+    if (!pending) return;
+    const x = ptX(pending.x);
+    const y = ptY(pending.y);
+    const color = pending.color;
+    const reduced = reduceMotion;
+
+    drawStoneBody(c, x, y, color, 1, 1, reduced ? 0.55 : 0.58);
+
+    const phase = reduced ? 0.5 : (now / 420) % (Math.PI * 2);
+    const pulse = 0.5 + 0.5 * Math.sin(phase);
+    const ringR = spacing * (0.52 + (reduced ? 0 : 0.025 * pulse));
+
+    c.save();
+    c.globalAlpha = reduced ? 0.75 : (0.45 + 0.25 * pulse);
+    c.strokeStyle = "rgba(255,226,150,0.95)";
+    c.lineWidth = Math.max(1.2, spacing * 0.045);
+    c.beginPath();
+    c.arc(x, y, ringR, 0, Math.PI * 2);
+    c.stroke();
+    c.restore();
+  }
+
   function drawMarkerShape(c, x, y, alpha, progress) {
     if (alpha <= 0.005 || progress <= 0) return;
     const r = spacing * 0.50;
@@ -1435,13 +1548,14 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     ctx.clearRect(0, 0, cssSize, cssSize);
     ctx.drawImage(boardLayer, 0, 0, cssSize, cssSize);
 
-    drawHoverPreview(ctx);
+    if (!pending) drawHoverPreview(ctx);
     drawRestartFade(ctx, now);
     ctx.drawImage(stonesLayer, 0, 0, cssSize, cssSize);
 
     for (const drop of activeDrops.values()) drawDrop(ctx, drop, now);
     drawGhosts(ctx, now);
 
+    drawPendingPreview(ctx, now);
     drawLastMarker(ctx, now);
     drawWinDim(ctx, now);
     drawWinRings(ctx, now);
@@ -1504,6 +1618,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     if (hover.target === 0 && hover.alpha > 0.005) return true;
     if (Math.abs(hover.vx - hover.tx) > 0.2 || Math.abs(hover.vy - hover.ty) > 0.2) return true;
     if (winAnim && !winAnim.modalShown) return true;
+    if (pending && !reduceMotion) return true;   // 待确认金圈脉冲
     return false;
   }
 
@@ -1662,9 +1777,83 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   }
 
   /* ============================================================
+   * 触屏端落子前确认（非模态 pending，不改变棋局，不遮挡棋盘）
+   * ============================================================ */
+  function canAct() {
+    return state.status === "playing" &&
+           !state.busy &&
+           (state.mode !== "pve" || state.turn === PLAYER);
+  }
+
+  function isLegalCell(x, y) {
+    return inBounds(x, y) &&
+           !!state.board[y] &&
+           state.board[y][x] === 0 &&
+           canAct();
+  }
+
+  function setPending(x, y, pointerType) {
+    if (!isLegalCell(x, y)) { clearPending(); return; }
+    pending = {
+      x, y,
+      color: state.turn,
+      turnSnapshot: state.turn,
+      modeSnapshot: state.mode,
+      pointerType: pointerType || "touch",
+      createdAt: performance.now()
+    };
+    clearHover();                 // 不和桌面 hover 预览叠加
+    updatePendingBar();
+    requestRender();
+  }
+
+  function clearPending() {
+    if (!pending) return;
+    pending = null;
+    updatePendingBar();
+    requestRender();
+  }
+
+  function updatePendingBar() {
+    if (!pendingBar) return;
+    if (!pending) {
+      pendingBar.hidden = true;
+      return;
+    }
+    pendingBar.hidden = false;
+    const colorName = pending.color === BLACK ? "黑方" : "白方";
+    const col = pending.x + 1;
+    const row = pending.y + 1;
+    pendingText.textContent = "目标：" + colorName + " · 第 " + col + " 列 · 第 " + row + " 行";
+    pendingConfirm.setAttribute("aria-label", "在第 " + col + " 列第 " + row + " 行落子");
+    pendingDot.className = "pending-dot " + (pending.color === BLACK ? "black" : "white");
+  }
+
+  function confirmPending() {
+    if (!pending) return;
+    const x = pending.x, y = pending.y, color = pending.color;
+
+    // pending 可能已过期：真正执行前重新检查，不信任旧快照
+    if (state.busy ||
+        state.status !== "playing" ||
+        !inBounds(x, y) ||
+        !state.board[y] ||
+        state.board[y][x] !== 0 ||
+        state.turn !== color ||
+        (state.mode === "pve" && state.turn !== PLAYER)) {
+      clearPending();
+      return;
+    }
+
+    clearPending();   // 先清幽灵，再落真实子
+    placeAt(x, y);    // placeAt 内部再兜底检查一次；只走一次 applyMove
+  }
+
+  /* ============================================================
    * 游戏流程
    * ============================================================ */
   function applyMove(x, y, color) {
+    clearPending();
     const now = performance.now();
     const prevLast = state.lastMove;
     state.board[y][x] = color;
@@ -1706,6 +1895,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   }
 
   function undoMove() {
+    clearPending();
     if (state.moves.length === 0) return;
     aiToken++;
     state.busy = false;
@@ -1767,6 +1957,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   function restartGame(options) {
     const animate = !(options && options.animate === false) && !reduceMotion;
+    clearPending();
     aiToken++;
     state.busy = false;
     hideWinModal();
@@ -1811,6 +2002,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   }
 
   function setDifficulty(d) {
+    clearPending();
     state.difficulty = d;
     updateSegmented(diffButtons, d);
   }
@@ -1852,6 +2044,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   function startAI(startAt) {
     if (state.mode !== "pve" || state.turn !== AI || state.status !== "playing" || state.busy) return;
+    clearPending();
     state.busy = true;
     updateStatus();
     requestRender();
@@ -1921,6 +2114,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   }
 
   function showWinModal() {
+    clearPending();
     const st = state.status;
     modalText.className = "modal-text" +
       (st === "draw" ? " draw" : st === "blackWin" ? " win-black" : " win-white");
@@ -1937,6 +2131,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   }
 
   function hideWinModal() {
+    clearPending();
     const hadFocus = winModal.contains(document.activeElement);
     winModal.classList.remove("shown");
     winModal.setAttribute("aria-hidden", "true");
@@ -2106,19 +2301,61 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     return { x: gx, y: gy };
   }
 
+  function isTouchPointer(e) {
+    return e.pointerType === "touch" || e.pointerType === "pen";
+  }
+
+  // 桌面/鼠标保持原样；触屏/电容笔走 pending 确认，不直接落子。
   canvas.addEventListener("click", (e) => {
+    if (performance.now() < suppressClickUntil) return;   // 防止合成 click 双触发
+    if (isTouchPointer(e)) return;
+    if (!finePointerQuery.matches) return;                 // 手机端不走直接落子
     const p = pointAt(e);
     if (p) placeAt(p.x, p.y);
   });
 
-  canvas.addEventListener("touchstart", (e) => {
-    e.preventDefault();
-    const t = e.touches && e.touches[0];
-    if (!t) return;
-    const p = pointAt(t);
-    if (p) placeAt(p.x, p.y);
-    clearHover();
+  // Pointer Events + tap/slop：第一下只选位，不 preventDefault 阻止滚动。
+  canvas.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary) return;
+    if (!isTouchPointer(e)) return;
+    touchTap = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      startTime: performance.now(),
+      cancelled: false
+    };
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   }, { passive: false });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!touchTap || touchTap.id !== e.pointerId) return;
+    if (Math.hypot(e.clientX - touchTap.x, e.clientY - touchTap.y) > 8) {
+      touchTap.cancelled = true;   // 视为滚动/拖动，不选位
+    }
+  }, { passive: true });
+
+  canvas.addEventListener("pointerup", (e) => {
+    if (!touchTap || touchTap.id !== e.pointerId) return;
+    const tap = touchTap;
+    touchTap = null;
+    try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+
+    if (tap.cancelled || performance.now() - tap.startTime > 350) return;
+    const p = pointAt(e);
+    if (!p) return;
+
+    // 触屏端只选位，不落子
+    setPending(p.x, p.y, e.pointerType);
+    clearHover();
+    suppressClickUntil = performance.now() + 500;
+    e.preventDefault();            // 不让浏览器再合成一次 click
+  }, { passive: false });
+
+  canvas.addEventListener("pointercancel", (e) => {
+    if (touchTap && touchTap.id === e.pointerId) touchTap = null;
+    try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  });
 
   canvas.addEventListener("mousemove", (e) => {
     if (!finePointerQuery.matches) return;
@@ -2153,7 +2390,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   window.addEventListener("resize", onResize);
 
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
+    if (document.hidden) {
+      clearPending();                 // 页面隐藏时不保留待确认，回来不自动落子
+    } else {
       lastFrame = performance.now();
       requestRender();
     }
@@ -2172,9 +2411,19 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       rebuildStones();
       requestRender();
     }
+    requestRender();   // pending 金圈在 reduced-motion 下静态重绘
   };
   if (motionQuery.addEventListener) motionQuery.addEventListener("change", onMotionChange);
   else if (motionQuery.addListener) motionQuery.addListener(onMotionChange);
+
+  pendingCancel.addEventListener("click", () => clearPending());
+  pendingConfirm.addEventListener("click", () => confirmPending());
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && pending) {
+      e.preventDefault();
+      clearPending();
+    }
+  });
 
   modeButtons.pvp.addEventListener("click", () => setMode("pvp"));
   modeButtons.pve.addEventListener("click", () => setMode("pve"));
