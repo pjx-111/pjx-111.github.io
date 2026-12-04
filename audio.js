@@ -267,7 +267,10 @@
       setStatus("音乐加载失败，游戏仍可正常玩");
     });
     musicAudio.addEventListener("canplay", () => {
-      if (musicEnabled && !musicPausedByVisibility) setStatus("已加载：" + currentTrack().title);
+      // 正在播放时保留“正在播放”，避免网络慢时状态被“已加载”覆盖
+      if (musicAudio.paused && musicEnabled && !musicPausedByVisibility) {
+        setStatus("已加载：" + currentTrack().title);
+      }
     });
     return musicAudio;
   }
@@ -338,8 +341,10 @@
     if (audio.src && audio.src.endsWith(track.url)) {
       audio.loop = true;
       audio.play().then(() => {
+        if (token !== musicSwitchToken) return;
         setStatus("正在播放：" + track.title + " · 原创");
       }).catch(() => {
+        if (token !== musicSwitchToken) return;
         setStatus("点击页面后播放 · " + track.title);
       });
       fadeMusicTo(musicVolume, 400);
