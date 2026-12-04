@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>原创古风音乐 · 小样试听</title>
+<style>
+  :root {
+    --bg: #120d09;
+    --panel: rgba(38, 27, 18, 0.86);
+    --border: rgba(212, 166, 94, 0.28);
+    --gold: #d8b16a;
+    --text: #f1e3c8;
+    --dim: #a99476;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background:
+      radial-gradient(circle at 50% 0%, rgba(120, 74, 30, 0.28), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    padding: 28px 16px 48px;
+  }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 {
+    margin: 0 0 8px;
+    font-size: clamp(22px, 4vw, 32px);
+    letter-spacing: 0.08em;
+    color: var(--gold);
+    font-weight: 600;
+  }
+  .lead {
+    margin: 0 0 18px;
+    color: var(--dim);
+    font-size: 13px;
+    line-height: 1.8;
+  }
+  .notice {
+    margin: 0 0 22px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.18);
+    color: var(--dim);
+    font-size: 12.5px;
+    line-height: 1.8;
+  }
+  .grid { display: grid; gap: 14px; }
+  .card {
+    padding: 16px 16px 14px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--panel);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);
+  }
+  .card h2 {
+    margin: 0 0 4px;
+    color: var(--text);
+    font-size: 16px;
+    letter-spacing: 0.05em;
+    font-weight: 600;
+  }
+  .meta {
+    margin: 0 0 10px;
+    color: var(--gold);
+    font-size: 11.5px;
+    letter-spacing: 0.03em;
+  }
+  .desc {
+    margin: 0 0 10px;
+    color: var(--dim);
+    font-size: 12px;
+    line-height: 1.75;
+  }
+  audio { width: 100%; display: block; }
+  .bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 18px;
+    color: var(--dim);
+    font-size: 12px;
+    flex-wrap: wrap;
+  }
+  label.loop {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    user-select: none;
+  }
+  input[type="checkbox"] { accent-color: var(--gold); width: 16px; height: 16px; }
+  .paths {
+    margin-top: 16px;
+    color: #7e6b52;
+    font-size: 11px;
+    line-height: 1.8;
+    word-break: break-all;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>原创古风音乐 · 小样试听</h1>
+  <p class="lead">
+    四段 12～15 秒小样，琵琶写“静”，也写“燃”。<br>
+    这些不是最终版，也不会覆盖游戏正在使用的音乐。
+  </p>
+
+  <div class="notice">
+    听完后请告诉我：哪首保留、哪首太悲或太吵、要不要更慢或更快。<br>
+    如果某个播放器没有声音，可以直接双击 <b>music/preview</b> 里的 WAV 文件。
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>01 · 泉月寒弦</h2>
+      <p class="meta">琵琶 · 静 · 56 BPM · 约 15 秒</p>
+      <p class="desc">慢速琵琶，低音起手，高音泛音像月光；句子之间留了呼吸。</p>
+      <audio controls preload="metadata" src="../music/preview/01-quanyue-hanxian.wav?v=3"></audio>
+    </section>
+
+    <section class="card">
+      <h2>02 · 霜天孤雁</h2>
+      <p class="meta">琵琶 + 低音持续音 · 远 · 44 BPM · 约 15 秒</p>
+      <p class="desc">更慢、更空，低音像远山里的空气；高音泛音像孤雁的回声。</p>
+      <audio controls preload="metadata" src="../music/preview/02-shuangtian-guyan.wav?v=3"></audio>
+    </section>
+
+    <section class="card">
+      <h2>03 · 铁马金戈</h2>
+      <p class="meta">琵琶 · 燃 · 108 BPM · 约 15 秒</p>
+      <p class="desc">由低音铺开，接轮指和扫弦，取“列阵推进”的感觉。</p>
+      <audio controls preload="metadata" src="../music/preview/03-tiema-jinge.wav?v=3"></audio>
+    </section>
+
+    <section class="card">
+      <h2>04 · 风雷夜战</h2>
+      <p class="meta">琵琶 + 战鼓 · 烈 · 104 BPM · 约 15 秒</p>
+      <p class="desc">战鼓开场；中段突然收住，只剩琵琶独奏和泛音，鼓点渐紧后轮指与战鼓一起回来。</p>
+      <audio controls preload="metadata" src="../music/preview/04-fenglei-yezhan.wav?v=3"></audio>
+    </section>
+  </div>
+
+  <div class="bottom">
+    <label class="loop">
+      <input type="checkbox" id="loopAll">
+      循环播放
+    </label>
+    <span>原创旋律 · 不使用第三方录音</span>
+  </div>
+
+  <p class="paths">
+    文件位置：music/preview/01-quanyue-hanxian.wav · 02-shuangtian-guyan.wav ·
+    03-tiema-jinge.wav · 04-fenglei-yezhan.wav
+  </p>
+</main>
+
+<script>
+  const audios = Array.from(document.querySelectorAll("audio"));
+  const loopAll = document.getElementById("loopAll");
+  loopAll.addEventListener("change", () => {
+    audios.forEach((a) => { a.loop = loopAll.checked; });
+  });
+</script>
+</body>
+</html>
