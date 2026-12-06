@@ -49,6 +49,19 @@
     busy: false
   };
 
+  // 联机模式：棋盘仍由 game.js 绘制，规则与轮次以服务器下发为准
+  const online = {
+    active: false,
+    myColor: 0,          // 0 = 观战者
+    phase: "waiting",    // waiting | countdown | playing | ended
+    canMove: false,
+    gameNo: 0,
+    pendingCell: null,
+    pendingTimer: 0,
+    hooks: { move: null, rematch: null, leave: null }
+  };
+
+
   let margin = 0, spacing = 0;
   let cssSize = 0, dpr = 1;
   let aiToken = 0;
@@ -117,7 +130,6 @@
   let dirty = true;
   let lastFrame = performance.now();
   let lastPaint = 0;
-  let statusSwapToken = 0;
 
   /* ============================================================
    * 基础工具
@@ -1062,6 +1074,13 @@
    * 触屏端落子前确认（非模态 pending，不改变棋局，不遮挡棋盘）
    * ============================================================ */
   function canAct() {
+    if (state.mode === "online") {
+      return online.active &&
+             online.phase === "playing" &&
+             online.canMove &&
+             !online.pendingCell &&
+             state.status === "playing";
+    }
     return state.status === "playing" &&
            !state.busy &&
            (state.mode !== "pve" || state.turn === PLAYER);
@@ -1172,8 +1191,38 @@
   function placeAt(x, y) {
     if (state.busy || state.status !== "playing") return;
     if (!inBounds(x, y) || state.board[y][x] !== 0) return;
+
+    if (state.mode === "online") {
+      if (!canAct() || !online.hooks.move) return;
+      online.pendingCell = { x, y };
+      updateStatus();
+      requestRender();
+      online.hooks.move(x, y);
+      clearTimeout(online.pendingTimer);
+      online.pendingTimer = setTimeout(() => {
+        if (online.pendingCell) {
+          online.pendingCell = null;
+          updateStatus();
+          requestRender();
+        }
+      }, 6000);
+      return;
+    }
+
     if (state.mode === "pve" && state.turn !== PLAYER) return;
     applyMove(x, y, state.turn);
+  }
+
+  function clearOnlinePending() {
+    clearTimeout(online.pendingTimer);
+    online.pendingTimer = 0;
+    online.pendingCell = null;
+    if (state.mode === "online") {
+      online.canMove = !!(online.active && online.phase === "playing" &&
+                          online.myColor && state.turn === online.myColor);
+    }
+    updateStatus();
+    requestRender();
   }
 
   function undoMove() {
@@ -1289,6 +1338,154 @@
     updateSegmented(diffButtons, d);
   }
 
+  /* ============================================================
+   * 联机模式：服务器下发状态，前端只负责绘制与请求
+   * ============================================================ */
+  function enterOnline(options) {
+    const opts = options || {};
+    online.active = true;
+    online.myColor = opts.myColor === BLACK || opts.myColor === WHITE ? opts.myColor : 0;
+    online.phase = opts.phase || "waiting";
+    online.canMove = false;
+    online.gameNo = 0;              // 首次同步强制重建棋盘
+    online.pendingCell = null;
+    clearTimeout(online.pendingTimer);
+    online.pendingTimer = 0;
+    state.mode = "online";
+    hideWinModal();
+    restartGame({ animate: false });
+    updateStatus();
+    requestRender();
+  }
+
+  function leaveOnline() {
+    online.active = false;
+    online.myColor = 0;
+    online.phase = "waiting";
+    online.canMove = false;
+    online.gameNo = 0;
+    online.pendingCell = null;
+    clearTimeout(online.pendingTimer);
+    online.pendingTimer = 0;
+    state.mode = "pvp";
+    updateSegmented(modeButtons, "pvp");
+    hideWinModal();
+    restartGame({ animate: false });
+    updateStatus();
+    requestRender();
+  }
+
+  function replayOnlineMoves(moves) {
+    clearPending();
+    activeDrops.clear();
+    ripples = [];
+    ghosts = [];
+    restartFade = null;
+    winAnim = null;
+    markerAnim = null;
+    prevMarker = null;
+    hideWinModal();
+
+    state.board = Array.from({ length: N }, () => new Array(N).fill(0));
+    state.moves = [];
+    for (const m of moves) {
+      if (!inBounds(m.x, m.y)) continue;
+      state.board[m.y][m.x] = m.color;
+      state.moves.push({ x: m.x, y: m.y, color: m.color });
+    }
+    const last = state.moves[state.moves.length - 1] || null;
+    state.lastMove = last ? { x: last.x, y: last.y } : null;
+    state.status = "playing";
+    state.winner = 0;
+    state.winLine = [];
+    if (last && !reduceMotion) {
+      markerAnim = {
+        x: last.x,
+        y: last.y,
+        start: performance.now() - T.markerDraw
+      };
+    }
+    rebuildStones();
+    clearHover();
+    updateButtons();
+    requestRender();
+  }
+
+  function syncOnline(room, info) {
+    if (!room) return;
+    const wanted = info && (info.myColor === BLACK || info.myColor === WHITE)
+      ? info.myColor
+      : (info && info.myColor === 0 ? 0 : online.myColor);
+    if (!online.active) enterOnline({ myColor: wanted, phase: room.status });
+    online.myColor = wanted;
+    online.phase = room.status || "waiting";
+
+    clearTimeout(online.pendingTimer);
+    online.pendingTimer = 0;
+    online.pendingCell = null;
+
+    const moves = Array.isArray(room.moves) ? room.moves : [];
+    const sameGame = online.gameNo === room.gameNo;
+    const prefix = moves.length >= state.moves.length &&
+      state.moves.every((m, i) => {
+        const s = moves[i];
+        return s && s.x === m.x && s.y === m.y && s.color === m.color;
+      });
+    online.gameNo = room.gameNo;
+
+    if (!sameGame || !prefix) {
+      replayOnlineMoves(moves);
+    } else if (moves.length > state.moves.length) {
+      for (const m of moves.slice(state.moves.length)) {
+        applyMove(m.x, m.y, m.color);
+      }
+    }
+
+    state.turn = room.turn === WHITE ? WHITE : BLACK;
+
+    if (room.status === "ended") {
+      state.status = room.winner === BLACK ? "blackWin" :
+                     room.winner === WHITE ? "whiteWin" : "draw";
+      state.winner = room.winner === BLACK || room.winner === WHITE ? room.winner : 0;
+      state.winLine = Array.isArray(room.winLine) ? room.winLine.slice() : [];
+      online.canMove = false;
+      if (!winAnim) {
+        const at = performance.now() - (reduceMotion ? 0 : Math.max(0, T.winModalDelay - 80));
+        if (state.status === "draw") startDraw(at);
+        else startWin(state.winner, state.winLine, at);
+      } else {
+        winAnim.line = state.winLine.slice();
+      }
+    } else {
+      state.status = "playing";
+      state.winner = 0;
+      state.winLine = [];
+      online.canMove = !!(online.myColor && room.status === "playing" &&
+                          state.turn === online.myColor);
+      hideWinModal();
+    }
+
+    updateStatus();
+    requestRender();
+  }
+
+  function setOnlineHooks(hooks) {
+    const h = hooks || {};
+    if (typeof h.onMove === "function") online.hooks.move = h.onMove;
+    if (typeof h.onRematch === "function") online.hooks.rematch = h.onRematch;
+    if (typeof h.onLeave === "function") online.hooks.leave = h.onLeave;
+  }
+
+  function requestRematchOrRestart() {
+    if (state.mode === "online" && online.active) {
+      if (online.hooks.rematch) online.hooks.rematch();
+      return;
+    }
+    hideWinModal();
+    restartGame({ animate: true });
+  }
+
+
   function updateSegmented(buttons, active) {
     for (const [key, btn] of Object.entries(buttons)) {
       btn.classList.toggle("active", key === active);
@@ -1349,34 +1546,48 @@
    * ============================================================ */
   function setStatusText(text) {
     if (statusText.textContent === text) return;
-    const token = ++statusSwapToken;
     if (statusText.getAnimations) {
       statusText.getAnimations().forEach((a) => a.cancel());
     }
-    if (reduceMotion || typeof statusText.animate !== "function") {
-      statusText.textContent = text;
-      return;
-    }
-    // 一次动画完成“淡出 → 换字 → 淡入”，换字用定时器兜底，
-    // 即使标签页不可见、动画被节流，文字也不会停在旧内容。
+    // 文字立即更新，避免后台标签页定时器被节流时停留在旧回合
+    statusText.textContent = text;
+    if (reduceMotion || typeof statusText.animate !== "function") return;
     statusText.animate(
       [
-        { opacity: 1, transform: "translateY(0)", offset: 0 },
-        { opacity: 0, transform: "translateY(-4px)", offset: 0.35 },
-        { opacity: 0, transform: "translateY(4px)", offset: 0.36 },
-        { opacity: 1, transform: "translateY(0)", offset: 1 }
+        { opacity: 0.35, transform: "translateY(3px)" },
+        { opacity: 1, transform: "translateY(0)" }
       ],
-      { duration: 280, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+      { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
     );
-    setTimeout(() => {
-      if (token !== statusSwapToken) return;
-      statusText.textContent = text;
-    }, 98);
   }
 
   function updateStatus() {
     let text, cls = "status";
-    if (state.status === "blackWin") { text = "黑方获胜"; cls += " win-black"; }
+    if (state.mode === "online" && online.active) {
+      const colorName = (c) => (c === BLACK ? "黑方" : "白方");
+      if (online.phase === "countdown") {
+        text = "对局即将开始";
+        cls += " black";
+      } else if (online.phase === "waiting") {
+        text = online.myColor ? "等待棋友入座…" : "观战中 · 等待开局";
+        cls += " black";
+      } else if (state.status === "blackWin" || state.status === "whiteWin" || state.status === "draw") {
+        const winColor = state.status === "blackWin" ? BLACK : state.status === "whiteWin" ? WHITE : 0;
+        if (!online.myColor) text = winColor ? colorName(winColor) + "获胜" : "平局";
+        else if (!winColor) text = "平局";
+        else if (winColor === online.myColor) text = "你赢了";
+        else text = "对手获胜";
+        cls += state.status === "blackWin" ? " win-black" :
+               state.status === "whiteWin" ? " win-white" : " draw";
+      } else {
+        const turnName = colorName(state.turn);
+        if (!online.myColor) text = "观战中 · 轮到" + turnName;
+        else if (online.pendingCell) text = "落子确认中…";
+        else if (state.turn === online.myColor) text = "轮到你落子 · " + turnName;
+        else text = "等待对方落子 · " + turnName;
+        cls += state.turn === BLACK ? " black" : " white";
+      }
+    } else if (state.status === "blackWin") { text = "黑方获胜"; cls += " win-black"; }
     else if (state.status === "whiteWin") { text = "白方获胜"; cls += " win-white"; }
     else if (state.status === "draw") { text = "平局"; cls += " draw"; }
     else {
@@ -1385,24 +1596,45 @@
     }
     statusEl.className = cls;
     setStatusText(text);
-    const thinking = !!(state.busy && state.status === "playing");
+    const thinking = state.mode !== "online" && !!(state.busy && state.status === "playing");
     busyEl.classList.toggle("shown", thinking);
     boardWrap.classList.toggle("thinking", thinking);
     updateButtons();
   }
 
   function updateButtons() {
-    undoBtn.disabled = state.moves.length === 0;
+    undoBtn.disabled = state.mode === "online" || state.moves.length === 0;
   }
 
   function showWinModal() {
     clearPending();
     const st = state.status;
+    let title;
+    let sub;
+    if (state.mode === "online" && online.active) {
+      const winColor = st === "blackWin" ? BLACK : st === "whiteWin" ? WHITE : 0;
+      if (!online.myColor) {
+        title = winColor ? (winColor === BLACK ? "黑方获胜" : "白方获胜") : "平局";
+        sub = "观战结束 · 可回到大厅，或等待下一局";
+      } else if (!winColor) {
+        title = "平局";
+        sub = "棋逢对手 · 可与棋友再来一局";
+      } else if (winColor === online.myColor) {
+        title = "你赢了";
+        sub = "五子连珠 · 漂亮的一局";
+      } else {
+        title = "对手获胜";
+        sub = "胜负乃兵家常事 · 再来一局";
+      }
+    } else {
+      title = st === "blackWin" ? "黑方获胜" :
+              st === "whiteWin" ? "白方获胜" : "平局";
+      sub = st === "draw" ? "棋盘已满 · 再来一局" : "五子连珠 · 漂亮的一局";
+    }
     modalText.className = "modal-text" +
       (st === "draw" ? " draw" : st === "blackWin" ? " win-black" : " win-white");
-    modalText.textContent = st === "blackWin" ? "黑方获胜" :
-                            st === "whiteWin" ? "白方获胜" : "平局";
-    modalSub.textContent = st === "draw" ? "棋盘已满 · 再来一局" : "五子连珠 · 漂亮的一局";
+    modalText.textContent = title;
+    modalSub.textContent = sub;
     winModal.classList.add("shown");
     winModal.setAttribute("aria-hidden", "false");
     setTimeout(() => {
@@ -1580,8 +1812,8 @@
   Object.entries(diffButtons).forEach(([d, b]) =>
     b.addEventListener("click", () => setDifficulty(d)));
   undoBtn.addEventListener("click", undoMove);
-  restartBtn.addEventListener("click", () => { hideWinModal(); restartGame({ animate: true }); });
-  modalRestart.addEventListener("click", () => { hideWinModal(); restartGame({ animate: true }); });
+  restartBtn.addEventListener("click", requestRematchOrRestart);
+  modalRestart.addEventListener("click", requestRematchOrRestart);
   boardWrap.addEventListener("animationend", (e) => {
     if (e.animationName === "boardSweep") boardWrap.classList.remove("sweep");
   });
@@ -1593,4 +1825,27 @@
   restartGame({ animate: false });
   playBoardSweep(650);
   WuziqiAudio.initUI();
+
+  /* ============================================================
+   * 对外 API：供 lobby.js 驱动联机模式
+   * ============================================================ */
+  window.WuziqiGame = {
+    enterOnline,
+    leaveOnline,
+    syncOnline,
+    setOnlineHooks,
+    clearOnlinePending,
+    enterLocal(mode) {
+      leaveOnline();
+      setMode(mode === "pve" ? "pve" : "pvp");
+    },
+    resize() {
+      onResize();
+      positionAllSegs();
+      requestRender();
+    },
+    isOnline() {
+      return online.active;
+    }
+  };
 })();

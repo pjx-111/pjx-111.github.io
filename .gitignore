@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 Thumbs.db
 .DS_Store
+node_modules/
+.env
+*.log

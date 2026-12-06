@@ -3,129 +3,313 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>五子棋</title>
-<link rel="stylesheet" href="style.css?v=10">
+<meta name="theme-color" content="#120d0a" />
+<title>松风棋馆 · 五子棋</title>
+<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="lobby.css?v=2">
 </head>
 <body>
 <div class="glow"></div>
 
-<header>
-  <h1 class="title">五子棋</h1>
-  <p class="subtitle">先连五子者获胜 · 黑先</p>
-</header>
+<!-- ==================== 大厅 ==================== -->
+<section id="lobbyView" class="lobby-view" aria-label="松风棋馆大厅">
+  <header class="lobby-head">
+    <div class="lobby-brand">
+      <p class="lobby-kicker">五子棋 · 联机大厅</p>
+      <h1 class="lobby-title">松风棋馆</h1>
+      <p class="lobby-sub">夜深灯暖，落子有声 · 以棋会友</p>
+    </div>
+    <div class="lobby-user">
+      <button id="lobbyMusicBtn" class="ghost-btn music-btn" type="button" aria-pressed="false" title="开关背景音乐">
+        <span class="music-note" aria-hidden="true">♪</span>
+        <span id="lobbyMusicText">背景音乐</span>
+      </button>
+      <button id="nickBtn" class="nick-chip" type="button" title="点击修改昵称">
+        <span id="nickSeal" class="nick-seal" aria-hidden="true">客</span>
+        <span id="nickName" class="nick-name">无名棋客</span>
+        <span class="nick-edit">改名</span>
+      </button>
+    </div>
+  </header>
 
-<main class="game-box">
-  <div class="board-wrap" id="boardWrap">
-    <canvas id="board" width="640" height="640" role="img" aria-label="五子棋棋盘"></canvas>
-    <div class="board-thinking" aria-hidden="true"></div>
+  <div class="lobby-statusbar">
+    <span class="hall-lamp" id="connLamp" aria-hidden="true"></span>
+    <span id="lobbyConn" class="conn-text" aria-live="polite">正在掌灯…</span>
+    <span class="hall-online"><strong id="onlineCount">0</strong> 位棋客在馆</span>
+    <span id="hallClock" class="hall-clock"></span>
   </div>
 
-  <div class="controls">
-    <div id="pendingBar"
-         class="pending-bar"
-         role="group"
-         aria-label="落子前确认"
-         aria-live="polite"
-         hidden>
-      <span class="pending-info">
-        <span id="pendingDot" class="pending-dot" aria-hidden="true"></span>
-        <span id="pendingText">目标：黑方 · 第 1 列 · 第 1 行</span>
-      </span>
-      <span class="pending-actions">
-        <button id="pendingCancel" type="button" class="pending-cancel"
-                aria-label="取消选择，不落子">取消</button>
-        <button id="pendingConfirm" type="button" class="pending-confirm"
-                aria-label="在目标位置落子">落子</button>
-      </span>
+  <main class="hall">
+    <div class="hall-main">
+      <div class="hall-sec-head">
+        <div>
+          <h2>堂中棋桌</h2>
+          <p class="hall-sec-sub">选一张桌子，入座对弈，或静静观战</p>
+        </div>
+        <div class="hall-actions">
+          <button id="quickSitBtn" class="primary" type="button">快速入座</button>
+          <button id="quickWatchBtn" type="button">随便看看</button>
+          <button id="newTableBtn" type="button">开新桌</button>
+        </div>
+      </div>
+
+      <div id="roomGrid" class="room-grid" aria-live="polite">
+        <div class="room-skeleton"></div>
+        <div class="room-skeleton"></div>
+        <div class="room-skeleton"></div>
+      </div>
+
+      <p id="lobbyHint" class="lobby-hint">
+        点一张桌子查看详情。空座可直接入座；对局中的桌子可以观战。
+      </p>
     </div>
 
-    <div class="panel">
-      <div class="row"><span class="label">游戏模式</span></div>
-      <div class="seg mode-seg" id="modeSeg">
-        <span class="seg-pill" aria-hidden="true"></span>
-        <button id="modePvp" class="active" type="button">双人对战</button>
-        <button id="modePve" type="button">人机对战</button>
+    <aside class="hall-side">
+      <section class="side-card">
+        <h3>馆中规矩</h3>
+        <ul class="hall-rules">
+          <li>十五路棋盘，黑先白后，先连五子者胜。</li>
+          <li>坐满两人，三秒后自动开局。</li>
+          <li>落子由服务器裁定，掉线保留座位六十秒。</li>
+          <li>观战不语真君子，可用表情为棋友助兴。</li>
+        </ul>
+      </section>
+
+      <section class="side-card sure-card">
+        <h3>独自手谈</h3>
+        <p>不想等人？馆后还有安静的本地棋室，保留原来的双人与 AI 对弈。</p>
+        <div class="sure-actions">
+          <button id="localPvpBtn" type="button">双人同屏</button>
+          <button id="localPveBtn" type="button">人机对弈</button>
+        </div>
+      </section>
+
+      <section class="side-card feed-card">
+        <h3>今夜棋讯</h3>
+        <div id="hallFeed" class="hall-feed">
+          <p class="feed-line"><span>灯</span>馆中掌灯，静候来客。</p>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="lobby-foot">
+    <span>松风棋馆 · 以棋会友</span>
+    <span class="foot-dot" aria-hidden="true">·</span>
+    <span>落子无悔，胜负有礼</span>
+  </footer>
+
+  <!-- 选中棋桌后的操作条 -->
+  <div id="tableBar" class="table-bar" role="region" aria-label="选中棋桌操作" hidden>
+    <div class="table-bar-info">
+      <span id="tableBarGlyph" class="table-bar-glyph">松</span>
+      <span class="table-bar-text">
+        <strong id="tableBarName">松风桌</strong>
+        <small id="tableBarDesc">临窗听松，手谈一局</small>
+      </span>
+    </div>
+    <div class="table-bar-actions">
+      <button id="tableSitBtn" class="primary" type="button">入座</button>
+      <button id="tableWatchBtn" type="button">观战</button>
+      <button id="tableCloseBtn" class="ghost-btn" type="button">收起</button>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 棋局 ==================== -->
+<section id="gameView" class="game-view" hidden>
+  <div class="game-topbar">
+    <button id="backToLobby" class="back-btn" type="button">← 回到大厅</button>
+    <div class="game-room-title">
+      <span id="gameRoomGlyph" class="mini-glyph">松</span>
+      <span id="gameRoomName">松风棋馆</span>
+      <span id="gameRoomMode" class="mode-chip">单机</span>
+    </div>
+    <button id="gameMusicBtn" class="ghost-btn music-btn" type="button" aria-pressed="false" title="开关背景音乐">
+      <span class="music-note" aria-hidden="true">♪</span>
+      <span id="gameMusicText">音乐</span>
+    </button>
+  </div>
+
+  <header class="game-header">
+    <h1 class="title">五子棋</h1>
+    <p class="subtitle">先连五子者获胜 · 黑先</p>
+  </header>
+
+  <main class="game-box">
+    <div class="board-wrap" id="boardWrap">
+      <canvas id="board" width="640" height="640" role="img" aria-label="五子棋棋盘"></canvas>
+      <div class="board-thinking" aria-hidden="true"></div>
+      <div id="watchBadge" class="watch-badge" hidden>观战中</div>
+      <div id="countdownOverlay" class="countdown-overlay" hidden>
+        <div class="countdown-ring"><span id="countdownNumber">3</span></div>
+        <p id="countdownText">对局即将开始</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div id="pendingBar"
+           class="pending-bar"
+           role="group"
+           aria-label="落子前确认"
+           aria-live="polite"
+           hidden>
+        <span class="pending-info">
+          <span id="pendingDot" class="pending-dot" aria-hidden="true"></span>
+          <span id="pendingText">目标：黑方 · 第 1 列 · 第 1 行</span>
+        </span>
+        <span class="pending-actions">
+          <button id="pendingCancel" type="button" class="pending-cancel"
+                  aria-label="取消选择，不落子">取消</button>
+          <button id="pendingConfirm" type="button" class="pending-confirm"
+                  aria-label="在目标位置落子">落子</button>
+        </span>
       </div>
 
-      <div class="row" style="margin-top: 16px"><span class="label">当前执子方</span></div>
-      <div class="status" id="status" aria-live="polite">
-        <span class="turn-dot" aria-hidden="true"></span>
-        <span class="status-text" id="statusText">黑方回合</span>
-      </div>
-      <div class="busy" id="busyText">
-        <span>AI 正在思考</span>
-        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <section id="onlinePanel" class="panel online-panel" aria-label="联机对局信息" hidden>
+        <div class="online-players">
+          <div id="onlineBlack" class="online-player black">
+            <span class="stone-dot black" aria-hidden="true"></span>
+            <span class="online-player-name">虚位以待</span>
+            <span class="online-player-tag"></span>
+          </div>
+          <span class="online-vs" aria-hidden="true">对</span>
+          <div id="onlineWhite" class="online-player white">
+            <span class="stone-dot white" aria-hidden="true"></span>
+            <span class="online-player-name">虚位以待</span>
+            <span class="online-player-tag"></span>
+          </div>
+        </div>
+        <p id="onlineRoomStatus" class="online-room-status">等待棋友入座…</p>
+        <div class="online-meta">
+          <span id="onlineWatchers">观战 0 / 20</span>
+          <button id="onlineLeaveBtn" class="ghost-btn leave-btn" type="button">退出棋局</button>
+        </div>
+        <div class="emote-bar" role="group" aria-label="快捷表情">
+          <button type="button" data-emote="👍" aria-label="赞">👍</button>
+          <button type="button" data-emote="👏" aria-label="鼓掌">👏</button>
+          <button type="button" data-emote="😂" aria-label="笑">😂</button>
+          <button type="button" data-emote="😮" aria-label="惊讶">😮</button>
+          <button type="button" data-emote="🤔" aria-label="思考">🤔</button>
+          <button type="button" data-emote="🍵" aria-label="请茶">🍵</button>
+        </div>
+        <div id="onlineFeed" class="online-feed" aria-live="polite">
+          <p class="feed-line">入座后，三秒开局。</p>
+        </div>
+      </section>
+
+      <div class="panel">
+        <div class="row local-only"><span class="label">游戏模式</span></div>
+        <div class="seg mode-seg local-only" id="modeSeg">
+          <span class="seg-pill" aria-hidden="true"></span>
+          <button id="modePvp" class="active" type="button">双人对战</button>
+          <button id="modePve" type="button">人机对战</button>
+        </div>
+
+        <div class="row" style="margin-top: 16px"><span class="label">当前执子方</span></div>
+        <div class="status" id="status" aria-live="polite">
+          <span class="turn-dot" aria-hidden="true"></span>
+          <span class="status-text" id="statusText">黑方回合</span>
+        </div>
+        <div class="busy" id="busyText">
+          <span>AI 正在思考</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        </div>
+
+        <div class="actions">
+          <button id="undoBtn" class="local-only" type="button">悔棋</button>
+          <button id="restartBtn" class="primary local-only" type="button">重新开始</button>
+          <label class="toggle">
+            <input type="checkbox" id="soundToggle" checked>
+            <span class="switch" aria-hidden="true"></span>
+            <span>音效</span>
+          </label>
+        </div>
+
+        <div class="tip local-only">双人模式：黑白轮流。人机模式：玩家执黑，AI 执白。<br>悔棋：双人回退一步；人机回退玩家与 AI 两步。<br>手机端点空位只会选位，点“落子”才真正下。</div>
       </div>
 
-      <div class="actions">
-        <button id="undoBtn" type="button">悔棋</button>
-        <button id="restartBtn" class="primary" type="button">重新开始</button>
-        <label class="toggle">
-          <input type="checkbox" id="soundToggle" checked>
+      <div class="panel local-only">
+        <div class="row"><span class="label">AI 难度</span></div>
+        <div class="seg diff-seg" id="diffSeg">
+          <span class="seg-pill" aria-hidden="true"></span>
+          <button id="diffEasy" class="active" type="button">简单</button>
+          <button id="diffNormal" type="button">普通</button>
+          <button id="diffHard" type="button">困难</button>
+        </div>
+
+        <div class="row" style="margin-top: 14px"><span class="label">游戏规则</span></div>
+        <ul class="rules">
+          <li>标准 15×15 棋盘，只能在空位落子。</li>
+          <li>横、竖、斜连续 5 子即获胜。</li>
+          <li>棋盘下满且无人获胜则判平局。</li>
+          <li>最后一手有光环标记，胜利五子有发光连线。</li>
+          <li>桌面端悬停空位显示半透明落子预览；移动端点空位后先确认再落子。</li>
+        </ul>
+      </div>
+
+      <section class="panel music-panel local-only" aria-labelledby="musicTitle">
+        <h2 id="musicTitle" class="music-title">背景音乐</h2>
+        <p class="music-original">原创古风循环 · 琵琶为主 · 不使用外部音乐</p>
+        <label class="toggle music-toggle">
+          <input type="checkbox" id="musicToggle" checked>
           <span class="switch" aria-hidden="true"></span>
-          <span>音效</span>
+          <span>背景音乐</span>
         </label>
-      </div>
-
-      <div class="tip">双人模式：黑白轮流。人机模式：玩家执黑，AI 执白。<br>悔棋：双人回退一步；人机回退玩家与 AI 两步。<br>手机端点空位只会选位，点“落子”才真正下。</div>
+        <div class="music-row">
+          <label for="musicTrack">曲目</label>
+          <select id="musicTrack">
+            <option value="quanyue-hanxian">泉月寒弦</option>
+            <option value="shuangtian-guyan">霜天孤雁</option>
+            <option value="tiema-jinge">铁马金戈</option>
+            <option value="fenglei-yezhan">风雷夜战</option>
+          </select>
+        </div>
+        <div class="music-row">
+          <label for="musicVolume">音量</label>
+          <input type="range" id="musicVolume" min="0" max="100" value="25">
+        </div>
+        <div class="music-row">
+          <button type="button" id="musicPreview">试听 8 秒</button>
+        </div>
+        <div id="musicStatus" class="music-status" aria-live="polite"></div>
+      </section>
     </div>
+  </main>
+</section>
 
-    <div class="panel">
-      <div class="row"><span class="label">AI 难度</span></div>
-      <div class="seg diff-seg" id="diffSeg">
-        <span class="seg-pill" aria-hidden="true"></span>
-        <button id="diffEasy" class="active" type="button">简单</button>
-        <button id="diffNormal" type="button">普通</button>
-        <button id="diffHard" type="button">困难</button>
-      </div>
-
-      <div class="row" style="margin-top: 14px"><span class="label">游戏规则</span></div>
-      <ul class="rules">
-        <li>标准 15×15 棋盘，只能在空位落子。</li>
-        <li>横、竖、斜连续 5 子即获胜。</li>
-        <li>棋盘下满且无人获胜则判平局。</li>
-        <li>最后一手有光环标记，胜利五子有发光连线。</li>
-        <li>桌面端悬停空位显示半透明落子预览；移动端点空位后先确认再落子。</li>
-      </ul>
-    </div>
-    <section class="panel music-panel" aria-labelledby="musicTitle">
-      <h2 id="musicTitle" class="music-title">背景音乐</h2>
-      <p class="music-original">原创古风循环 · 琵琶为主 · 不使用外部音乐</p>
-      <label class="toggle music-toggle">
-        <input type="checkbox" id="musicToggle" checked>
-        <span class="switch" aria-hidden="true"></span>
-        <span>背景音乐</span>
-      </label>
-      <div class="music-row">
-        <label for="musicTrack">曲目</label>
-        <select id="musicTrack">
-          <option value="quanyue-hanxian">泉月寒弦</option>
-          <option value="shuangtian-guyan">霜天孤雁</option>
-          <option value="tiema-jinge">铁马金戈</option>
-          <option value="fenglei-yezhan">风雷夜战</option>
-        </select>
-      </div>
-      <div class="music-row">
-        <label for="musicVolume">音量</label>
-        <input type="range" id="musicVolume" min="0" max="100" value="25">
-      </div>
-      <div class="music-row">
-        <button type="button" id="musicPreview">试听 8 秒</button>
-      </div>
-      <div id="musicStatus" class="music-status" aria-live="polite"></div>
-    </section>
-  </div>
-</main>
-
+<!-- 胜负弹层 -->
 <div id="winModal" class="win-overlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle" aria-hidden="true">
   <div class="modal-card">
     <div class="modal-text" id="modalTitle"></div>
     <div class="modal-sub" id="modalSub"></div>
-    <button class="restart-btn primary" id="modalRestart" type="button">再来一局</button>
+    <div class="modal-actions">
+      <button class="restart-btn primary" id="modalRestart" type="button">再来一局</button>
+      <button class="restart-btn ghost-btn" id="modalLobby" type="button" hidden>回到大厅</button>
+    </div>
   </div>
 </div>
 
-<script src="audio.js?v=10"></script>
-<script src="game.js?v=10"></script>
+<!-- 昵称弹窗 -->
+<div id="nickDialog" class="dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="nickTitle" hidden>
+  <form id="nickForm" class="dialog-card">
+    <h2 id="nickTitle">取个名号</h2>
+    <p class="dialog-sub">棋馆里，大家会这样称呼你。最多 12 个字。</p>
+    <div class="dialog-input-wrap">
+      <span id="nickPreviewSeal" class="nick-seal preview" aria-hidden="true">客</span>
+      <input id="nickInput" type="text" maxlength="12" autocomplete="nickname" placeholder="例如：松间客" aria-label="昵称">
+    </div>
+    <div class="dialog-actions">
+      <button id="nickSkip" class="ghost-btn" type="button">先用「无名棋客」</button>
+      <button class="primary" type="submit">入馆</button>
+    </div>
+  </form>
+</div>
+
+<div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
+
+<script src="audio.js?v=12"></script>
+<script src="game.js?v=12"></script>
+<script src="lobby.js?v=6"></script>
 </body>
 </html>
