@@ -20,6 +20,7 @@
     ws: null,
     connected: false,
     welcomed: false,
+    superseded: false,        // 同一身份已在另一个窗口接管，本页不再自动重连
     rooms: [],
     online: 0,
     maxRooms: 12,
@@ -163,6 +164,7 @@
   }
 
   function connect() {
+    if (state.superseded) return;
     if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
@@ -198,12 +200,38 @@
 
     ws.onerror = () => { /* close 会接着触发 */ };
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (state.ws !== ws) return;
       state.ws = null;
       state.connected = false;
       state.welcomed = false;
       stopHeartbeat();
+
+      if (event && event.code === 4001) {
+        // 同一个身份被新窗口/刷新后的连接接管，本页必须停止重连，
+        // 否则两个标签页会互相顶号，来回踢。
+        state.superseded = true;
+        state.reconnectDelay = 1000;
+        clearTimeout(state.reconnectTimer);
+        state.reconnectTimer = 0;
+        setConn("offline");
+        if (els.lobbyConn) {
+          els.lobbyConn.classList.add("bad");
+          els.lobbyConn.textContent = "已在另一窗口继续 · 本页停止同步";
+        }
+        if (els.lobbyHint) {
+          els.lobbyHint.textContent = "这个身份已在另一个窗口继续。刷新本页可以重新接管。";
+          els.lobbyHint.classList.add("warn");
+        }
+        toast("此身份已在另一个窗口继续，本页已停止联机同步；刷新可重新接管。", "error");
+        if (state.view === "online") {
+          resetRoomState({ keepView: true });
+          state.selectedId = null;
+          showLobby();
+        }
+        return;
+      }
+
       setConn("offline");
       if (state.view === "online") {
         toast("与棋馆断开，正在重连…", "error");
@@ -213,7 +241,7 @@
   }
 
   function scheduleReconnect() {
-    if (state.reconnectTimer) return;
+    if (state.superseded || state.reconnectTimer) return;
     const delay = state.reconnectDelay;
     state.reconnectDelay = Math.min(Math.round(state.reconnectDelay * 1.7), 15000);
     state.reconnectTimer = setTimeout(() => {

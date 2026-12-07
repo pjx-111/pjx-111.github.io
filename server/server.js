@@ -217,9 +217,12 @@ function handleHello(ws, msg) {
   const existing = playerByToken(token);
   let player = null;
 
-  // 只有离线玩家才恢复原座位；同一令牌的新窗口另开身份，避免互相顶号
-  if (existing && !existing.online && players.has(existing.id)) {
+  // 同一 token 只保留一个活跃连接：新窗口或页面刷新直接接管旧连接。
+  // 不能因为旧连接还挂着就另建玩家，否则会出现同名的“幽灵座位”。
+  if (existing && players.has(existing.id)) {
     player = existing;
+    const oldWs = player.ws;
+
     player.online = true;
     player.offlineSince = 0;
     player.ws = ws;
@@ -229,6 +232,13 @@ function handleHello(ws, msg) {
     rememberPlayer(player);
     connected.add(player);
     ws.player = player;
+
+    if (oldWs && oldWs !== ws) {
+      // 先摘掉旧连接，确保它的 close 事件不会把刚接管的玩家标记为离线。
+      oldWs.player = null;
+      try { oldWs.close(4001, "replaced by new connection"); } catch (e) { /* ignore */ }
+    }
+
     lobby.sendWelcome(player);
     lobby.handleReconnect(player);
     hub.lobby(lobby.lobbyView());
