@@ -8,6 +8,7 @@
 
   const NAME_KEY = "wuziqi.lobby.name";
   const TOKEN_KEY = "wuziqi.lobby.token";
+  const TOKEN_RE = /^[a-f0-9]{32}$/;
   const DEFAULT_NAME = "无名棋客";
   const MAX_FEED = 7;
 
@@ -15,6 +16,8 @@
     view: "lobby",            // lobby | online | local
     name: "",
     token: "",
+    tokenReady: false,
+    tokenElection: false,
     playerId: "",
     pendingName: "",
     ws: null,
@@ -46,6 +49,7 @@
   };
 
   const els = {};
+  let tokenPromise = null;
   const $ = (id) => document.getElementById(id);
 
   function cacheDom() {
@@ -75,6 +79,73 @@
   function writePref(key, value) {
     try { window.localStorage.setItem(key, value); } catch (e) { /* ignore */ }
   }
+
+  function makeToken() {
+    const bytes = new Uint8Array(16);
+    if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  function readToken() {
+    const value = readPref(TOKEN_KEY);
+    return TOKEN_RE.test(value) ? value : "";
+  }
+
+  function ensureToken() {
+    if (tokenPromise) return tokenPromise;
+    tokenPromise = new Promise((resolve) => {
+      const existing = readToken();
+      if (existing) {
+        state.token = existing;
+        resolve(existing);
+        return;
+      }
+
+      // 同一地址的标签页共用 localStorage。首次同时打开时双方都可能
+      // 读到空 token；短暂协商后让较小的 token 胜出，避免同一浏览器
+      // 被服务器当成两个玩家。
+      state.tokenElection = true;
+      state.token = makeToken();
+      writePref(TOKEN_KEY, state.token);
+
+      setTimeout(() => {
+        state.tokenElection = false;
+        const stored = readToken();
+        if (stored) state.token = stored;
+        if (readToken() !== state.token) writePref(TOKEN_KEY, state.token);
+        resolve(state.token);
+      }, 180);
+    });
+    return tokenPromise;
+  }
+
+  function adoptStoredToken() {
+    if (state.playerId) return;
+    const stored = readToken();
+    if (stored && stored !== state.token) state.token = stored;
+  }
+
+  window.addEventListener("storage", (event) => {
+    if (event.key !== TOKEN_KEY) return;
+    if (event.newValue == null) {
+      // 已上线的标签页发现 token 被清空时，把自己的身份写回去。
+      if (state.playerId && state.token) writePref(TOKEN_KEY, state.token);
+      return;
+    }
+    if (!state.tokenElection || !state.token) return;
+    const stored = TOKEN_RE.test(event.newValue) ? event.newValue : "";
+    if (!stored) return;
+    if (stored < state.token) {
+      state.token = stored;
+      writePref(TOKEN_KEY, stored);
+    } else if (stored > state.token) {
+      writePref(TOKEN_KEY, state.token);
+    }
+  });
 
   function sanitizeName(raw) {
     return String(raw == null ? "" : raw)
@@ -165,6 +236,15 @@
 
   function connect() {
     if (state.superseded) return;
+    if (!state.tokenReady) {
+      ensureToken().then((token) => {
+        state.token = token;
+        state.tokenReady = true;
+        connect();
+      });
+      return;
+    }
+    adoptStoredToken();
     if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
@@ -385,7 +465,8 @@
 
   function handleWelcome(msg) {
     state.playerId = msg.playerId || "";
-    state.token = msg.token || "";
+    const welcomeToken = TOKEN_RE.test(msg.token || "") ? msg.token : "";
+    if (welcomeToken) state.token = welcomeToken;
     state.name = sanitizeName(msg.name) || state.name || DEFAULT_NAME;
     if (state.pendingName && state.pendingName !== state.name) {
       state.name = state.pendingName;
@@ -395,8 +476,8 @@
     state.connected = true;
     state.welcomed = true;
     state.reconnectDelay = 1000;
-    writePref(TOKEN_KEY, state.token);
     writePref(NAME_KEY, state.name);
+    if (state.token) writePref(TOKEN_KEY, state.token);
     updateNickUI();
     setConn("on");
     if (Number.isFinite(msg.online)) {
@@ -1261,7 +1342,10 @@
   function init() {
     cacheDom();
     state.name = readPref(NAME_KEY);
-    state.token = readPref(TOKEN_KEY);
+    ensureToken().then((token) => {
+      state.token = token;
+      state.tokenReady = true;
+    });
     if (!state.name) state.name = "";
     updateNickUI();
     bindEvents();

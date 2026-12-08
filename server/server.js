@@ -15,6 +15,7 @@ const { Lobby, sanitizeName } = require("./rooms");
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || "0.0.0.0";
 const ROOT = path.resolve(__dirname, "..");
+const TOKEN_RE = /^[a-f0-9]{32}$/;
 
 const app = express();
 app.disable("x-powered-by");
@@ -74,12 +75,14 @@ function playerByToken(token) {
   return tokens.get(String(token)) || null;
 }
 
-function makePlayer(name) {
+function makePlayer(name, token) {
   const id = "p_" + crypto.randomBytes(8).toString("hex");
-  const token = crypto.randomBytes(16).toString("hex");
+  const finalToken = TOKEN_RE.test(String(token || ""))
+    ? String(token)
+    : crypto.randomBytes(16).toString("hex");
   return {
     id,
-    token,
+    token: finalToken,
     name: sanitizeName(name, "无名棋客"),
     ws: null,
     roomId: null,
@@ -218,7 +221,8 @@ wss.on("connection", (ws) => {
 });
 
 function handleHello(ws, msg) {
-  const token = msg.token ? String(msg.token) : "";
+  const rawToken = msg.token ? String(msg.token) : "";
+  const token = TOKEN_RE.test(rawToken) ? rawToken : "";
   const existing = playerByToken(token);
   let player = null;
 
@@ -250,7 +254,7 @@ function handleHello(ws, msg) {
     return;
   }
 
-  player = makePlayer(msg.name);
+  player = makePlayer(msg.name, token);
   player.ws = ws;
   rememberPlayer(player);
   connected.add(player);
