@@ -315,6 +315,8 @@
         els.gameRoomMode.textContent = usable ? (state.mySeat ? "联机" : "观战") : "重连中…";
       }
     }
+
+    if (window.WuziqiChat) window.WuziqiChat.onConnection(usable);
   }
 
   /* ---------------- 消息处理 ---------------- */
@@ -355,6 +357,15 @@
         break;
       case "emote":
         handleEmote(msg);
+        break;
+      case "chat":
+        if (window.WuziqiChat) window.WuziqiChat.onMessage(msg);
+        break;
+      case "chatHistory":
+        if (window.WuziqiChat) window.WuziqiChat.onHistory(msg);
+        break;
+      case "chatError":
+        if (window.WuziqiChat) window.WuziqiChat.onError(msg);
         break;
       case "error":
         toast(msg.message || "操作没有成功", "error");
@@ -441,6 +452,7 @@
     state.wantRoomId = msg.room.id;
     state.you = msg.you || null;
     deriveSeat();
+    if (window.WuziqiChat) window.WuziqiChat.onRoom(msg.room);
     enterOnlineView();
     syncBoard();
     renderOnlinePanel();
@@ -471,6 +483,7 @@
     state.currentRoom = room;
     state.currentRoomId = room.id;
     deriveSeat();
+    if (window.WuziqiChat) window.WuziqiChat.onRoom(room);
 
     if (msg.notice) {
       toast(msg.notice);
@@ -1015,6 +1028,7 @@
     state.prevPhase = null;
     state.prevSeats = {};
     state.roomSig = "";
+    if (window.WuziqiChat) window.WuziqiChat.reset();
     clearTimeout(state.countdownHideTimer);
     state.countdownHideTimer = 0;
     if (els.countdownOverlay) els.countdownOverlay.hidden = true;
@@ -1256,6 +1270,14 @@
     setInterval(renderCountdown, 150);
     updateMusicButtons();
     setTimeout(updateMusicButtons, 600);
+
+    if (window.WuziqiChat) {
+      window.WuziqiChat.init({
+        send: (message) => sendRaw(message),
+        toast: (text, kind) => toast(text, kind),
+        getSelfId: () => state.playerId
+      });
+    }
 
     if (window.WuziqiGame) {
       window.WuziqiGame.setOnlineHooks({

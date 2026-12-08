@@ -15,6 +15,18 @@ const MAX_ROOMS = 12;
 const EMOTES = ["👍", "😂", "😮", "🎉", "🤔", "😭", "👏", "🍵"];
 const EMOTE_COOLDOWN_MS = 1500;
 
+const CHAT_MAX_LEN = 200;
+const CHAT_HISTORY_MAX = 100;
+const CHAT_RATE_WINDOW_MS = 10 * 1000;
+const CHAT_RATE_PLAYER = 5;
+const CHAT_RATE_SPECTATOR = 3;
+const CHAT_MIN_INTERVAL_PLAYER_MS = 500;
+const CHAT_MIN_INTERVAL_SPECTATOR_MS = 800;
+const CHAT_DUPLICATE_MS = 5 * 1000;
+const CHAT_ROOM_WINDOW_MS = 10 * 1000;
+const CHAT_ROOM_LIMIT = 30;
+const CHAT_SPECTATOR_SLOW_MS = 5 * 1000;
+
 const FIXED_ROOMS = [
   { id: "songfeng", name: "松风", glyph: "松", desc: "临窗听松，手谈一局" },
   { id: "zhuying", name: "竹影", glyph: "竹", desc: "竹影扫阶，棋落无声" },
@@ -89,6 +101,20 @@ function sanitizeName(raw, fallback) {
   return base || fallback || "无名棋客";
 }
 
+function sanitizeChatText(raw) {
+  const base = String(raw == null ? "" : raw)
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!base) return "";
+  return Array.from(base).slice(0, CHAT_MAX_LEN).join("");
+}
+
+function sanitizeClientId(raw) {
+  const value = String(raw == null ? "" : raw);
+  return /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : "";
+}
+
 class Lobby {
   /**
    * hub 由 server.js 注入：
@@ -129,6 +155,11 @@ class Lobby {
       endedAt: 0,
       rematch: new Set(),
       gameNo: 0,
+      chat: {
+        seq: 0,
+        messages: [],
+        spectatorSlowUntil: 0
+      },
       lastActive: Date.now()
     };
   }
@@ -237,6 +268,7 @@ class Lobby {
       you: this.youView(player),
       serverTime: Date.now()
     });
+    this.sendChatHistory(player, room);
   }
 
   sendWelcome(player) {
@@ -248,6 +280,157 @@ class Lobby {
       online: this.hub.onlineCount(),
       serverTime: Date.now()
     });
+  }
+
+  /* ---------------- 棋桌聊天 ---------------- */
+
+  isRoomMember(room, player) {
+    return room.seats.black === player ||
+      room.seats.white === player ||
+      room.spectators.has(player);
+  }
+
+  isSeated(room, player) {
+    return !!(player.seat && room.seats[player.seat] === player);
+  }
+
+  chatHistory(room) {
+    return room.chat.messages.slice(-CHAT_HISTORY_MAX);
+  }
+
+  sendChatHistory(player, room) {
+    this.hub.send(player, {
+      type: "chatHistory",
+      roomId: room.id,
+      messages: this.chatHistory(room),
+      serverTime: Date.now()
+    });
+  }
+
+  sendChatError(player, code, message, options) {
+    const opts = options || {};
+    const payload = { type: "chatError", code, message };
+    if (opts.retryAfter > 0) payload.retryAfter = Math.ceil(opts.retryAfter);
+    if (opts.clientId) payload.clientId = opts.clientId;
+    this.hub.send(player, payload);
+  }
+
+  chat(player, rawText, rawClientId) {
+    const clientId = sanitizeClientId(rawClientId);
+    const room = this.rooms.get(player.roomId);
+    if (!room) {
+      this.sendChatError(player, "not_in_room", "请先进入一张棋桌", { clientId });
+      return false;
+    }
+    if (!this.isRoomMember(room, player)) {
+      this.sendChatError(player, "not_member", "你不在这个房间里", { clientId });
+      return false;
+    }
+
+    const text = sanitizeChatText(rawText);
+    if (!text) {
+      this.sendChatError(player, "empty", "消息不能为空", { clientId });
+      return false;
+    }
+
+    const seated = this.isSeated(room, player);
+    const now = Date.now();
+    const limit = seated ? CHAT_RATE_PLAYER : CHAT_RATE_SPECTATOR;
+
+    if (!player.chatWindowStart || now - player.chatWindowStart >= CHAT_RATE_WINDOW_MS) {
+      player.chatWindowStart = now;
+      player.chatCount = 0;
+    }
+    if (player.chatCount >= limit) {
+      const retryAfter = player.chatWindowStart + CHAT_RATE_WINDOW_MS - now;
+      this.sendChatError(player, "rate_limited", "说得太快了，稍等一下", { retryAfter, clientId });
+      return false;
+    }
+
+    const minInterval = seated ? CHAT_MIN_INTERVAL_PLAYER_MS : CHAT_MIN_INTERVAL_SPECTATOR_MS;
+    if (player.lastChatAt && now - player.lastChatAt < minInterval) {
+      this.sendChatError(player, "rate_limited", "慢一点，稍后再发", {
+        retryAfter: minInterval - (now - player.lastChatAt),
+        clientId
+      });
+      return false;
+    }
+
+    if (player.lastChatText && player.lastChatText === text &&
+        now - player.lastChatTextAt < CHAT_DUPLICATE_MS) {
+      this.sendChatError(player, "duplicate", "相同内容不要连续发送", {
+        retryAfter: CHAT_DUPLICATE_MS - (now - player.lastChatTextAt),
+        clientId
+      });
+      return false;
+    }
+
+    // 观战席更严格：全房间消息过快时，先让观战者休息，棋手不受影响。
+    if (!seated) {
+      if (room.chat.spectatorSlowUntil > now) {
+        this.sendChatError(player, "room_busy", "本桌消息较多，观战席稍作休息", {
+          retryAfter: room.chat.spectatorSlowUntil - now,
+          clientId
+        });
+        return false;
+      }
+
+      let recent = 0;
+      for (let i = room.chat.messages.length - 1; i >= 0; i--) {
+        if (room.chat.messages[i].at < now - CHAT_ROOM_WINDOW_MS) break;
+        recent += 1;
+      }
+      if (recent >= CHAT_ROOM_LIMIT) {
+        room.chat.spectatorSlowUntil = now + CHAT_SPECTATOR_SLOW_MS;
+        this.sendChatError(player, "room_busy", "本桌消息较多，观战席稍作休息", {
+          retryAfter: CHAT_SPECTATOR_SLOW_MS,
+          clientId
+        });
+        return false;
+      }
+    }
+
+    room.chat.seq += 1;
+    const message = {
+      seq: room.chat.seq,
+      id: room.id + ":" + room.chat.seq,
+      playerId: player.id,
+      name: player.name,
+      seat: seated ? player.seat : null,
+      role: seated ? "player" : "spectator",
+      text,
+      at: now
+    };
+    if (clientId) message.clientId = clientId;
+
+    room.chat.messages.push(message);
+    if (room.chat.messages.length > CHAT_HISTORY_MAX) {
+      room.chat.messages.splice(0, room.chat.messages.length - CHAT_HISTORY_MAX);
+    }
+
+    player.chatCount += 1;
+    player.lastChatAt = now;
+    player.lastChatText = text;
+    player.lastChatTextAt = now;
+    room.lastActive = now;
+
+    // 只发给本房间的座位玩家和观战者，绝不进入大厅广播。
+    this.hub.room(room, { type: "chat", roomId: room.id, message });
+    return true;
+  }
+
+  clearChat(room) {
+    if (!room || !room.chat) return;
+    room.chat.seq = 0;
+    room.chat.messages = [];
+    room.chat.spectatorSlowUntil = 0;
+  }
+
+  clearChatIfEmpty(room) {
+    if (!room) return;
+    if (!room.seats.black && !room.seats.white && room.spectators.size === 0) {
+      this.clearChat(room);
+    }
   }
 
   /* ---------------- 进出房间 ---------------- */
@@ -285,6 +468,7 @@ class Lobby {
 
     if (player.seat) this.releaseSeat(room, player, "leave");
     room.spectators.delete(player);
+    this.clearChatIfEmpty(room);
     player.roomId = null;
     player.seat = null;
     player.role = "idle";
@@ -339,6 +523,7 @@ class Lobby {
       return;
     }
     this.releaseSeat(room, player, "stand");
+    if (!room.spectators.has(player)) room.spectators.add(player);
     player.role = "watching";
     this.broadcast(room);
   }
@@ -560,6 +745,7 @@ class Lobby {
 
     // 观战者掉线不保留
     room.spectators.delete(player);
+    this.clearChatIfEmpty(room);
     player.roomId = null;
     this.broadcast(room);
   }
@@ -630,6 +816,7 @@ class Lobby {
     if (room) {
       if (player.seat) this.releaseSeat(room, player, "disconnect");
       room.spectators.delete(player);
+      this.clearChatIfEmpty(room);
       player.roomId = null;
       player.seat = null;
       player.role = "idle";
@@ -692,5 +879,12 @@ module.exports = {
   MAX_ROOMS,
   EMOTES,
   FIXED_ROOMS,
-  sanitizeName
+  CHAT_MAX_LEN,
+  CHAT_HISTORY_MAX,
+  CHAT_RATE_PLAYER,
+  CHAT_RATE_SPECTATOR,
+  CHAT_ROOM_LIMIT,
+  sanitizeName,
+  sanitizeChatText,
+  sanitizeClientId
 };

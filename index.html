@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#120d0a" />
 <title>松风棋馆 · 五子棋</title>
 <link rel="stylesheet" href="style.css?v=12">
-<link rel="stylesheet" href="lobby.css?v=2">
+<link rel="stylesheet" href="lobby.css?v=4">
 </head>
 <body>
 <div class="glow"></div>
@@ -71,7 +71,7 @@
           <li>十五路棋盘，黑先白后，先连五子者胜。</li>
           <li>坐满两人，三秒后自动开局。</li>
           <li>落子由服务器裁定，掉线保留座位六十秒。</li>
-          <li>观战不语真君子，可用表情为棋友助兴。</li>
+          <li>观战可聊棋，言语有礼；棋桌消息仅本桌可见。</li>
         </ul>
       </section>
 
@@ -193,8 +193,42 @@
           <button type="button" data-emote="🤔" aria-label="思考">🤔</button>
           <button type="button" data-emote="🍵" aria-label="请茶">🍵</button>
         </div>
-        <div id="onlineFeed" class="online-feed" aria-live="polite">
-          <p class="feed-line">入座后，三秒开局。</p>
+        <div class="online-tabs" role="tablist" aria-label="棋桌信息">
+          <button id="feedTabBtn" class="online-tab active" type="button" role="tab"
+                  aria-selected="true" aria-controls="onlineFeedPanel">棋局动态</button>
+          <button id="chatTabBtn" class="online-tab" type="button" role="tab"
+                  aria-selected="false" aria-controls="chatPanel">
+            桌聊
+            <span id="chatUnread" class="chat-unread" hidden>0</span>
+          </button>
+        </div>
+
+        <div id="onlineFeedPanel" class="online-tab-panel" role="tabpanel" aria-labelledby="feedTabBtn">
+          <div id="onlineFeed" class="online-feed" aria-live="polite">
+            <p class="feed-line">入座后，三秒开局。</p>
+          </div>
+        </div>
+
+        <div id="chatPanel" class="online-tab-panel chat-panel" role="tabpanel" aria-labelledby="chatTabBtn" hidden>
+          <div class="chat-head">
+            <span id="chatScope" class="chat-scope">本桌公开 · 进入棋桌后可聊天</span>
+            <button id="chatClearBlocks" class="chat-clear-blocks" type="button" hidden>清除屏蔽</button>
+          </div>
+          <div class="chat-filter" role="group" aria-label="聊天筛选">
+            <button id="chatFilterAll" class="active" type="button" aria-pressed="true">全部</button>
+            <button id="chatFilterPlayers" type="button" aria-pressed="false">只看棋手</button>
+          </div>
+          <div class="chat-log-wrap">
+            <div id="chatLog" class="chat-log" role="log" aria-live="polite" aria-relevant="additions"></div>
+            <button id="chatJumpBtn" class="chat-jump" type="button" hidden>有新消息 ↓</button>
+          </div>
+          <p id="chatEmpty" class="chat-empty">还没有人说话，先打个招呼吧。</p>
+          <div class="chat-composer">
+            <input id="chatInput" type="text" maxlength="200" autocomplete="off"
+                   enterkeyhint="send" placeholder="进入棋桌后可聊天" aria-label="聊天内容">
+            <button id="chatSendBtn" type="button" disabled>发送</button>
+          </div>
+          <p id="chatHint" class="chat-hint" aria-live="polite"></p>
         </div>
       </section>
 
@@ -310,6 +344,7 @@
 
 <script src="audio.js?v=12"></script>
 <script src="game.js?v=12"></script>
-<script src="lobby.js?v=7"></script>
+<script src="chat.js?v=3"></script>
+<script src="lobby.js?v=8"></script>
 </body>
 </html>

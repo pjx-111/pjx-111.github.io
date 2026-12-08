@@ -87,7 +87,12 @@ function makePlayer(name) {
     role: "idle",
     online: true,
     offlineSince: 0,
-    lastEmoteAt: 0
+    lastEmoteAt: 0,
+    chatWindowStart: 0,
+    chatCount: 0,
+    lastChatAt: 0,
+    lastChatText: "",
+    lastChatTextAt: 0
   };
 }
 
@@ -325,6 +330,10 @@ function handleMessage(player, msg) {
 
     case "emote":
       lobby.emote(player, String(msg.emoji || ""));
+      return;
+
+    case "chatSend":
+      lobby.chat(player, msg.text, msg.clientId);
       return;
 
     case "ping":
