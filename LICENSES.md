@@ -6,6 +6,16 @@ Original Gomoku code in `index.html`, `style.css`, `game.js`, `audio.js`,
 `tools/make_music.py`, `tools/make_music_v2.py`, `tools/make_music_final.py`,
 `tools/encode_music_mp3.py`, and `tools/audition.html` is original project code.
 
+The 3D scene code in `scene.css` and `scene/` (including all procedurally
+generated low-poly models, materials and textures) is also original project
+code. It does not copy assets, characters or environments from existing games.
+
+## Three.js
+
+`vendor/three/three.module.js` is Three.js v0.170.0, licensed under the MIT
+License. Copyright © 2010-2024 three.js authors.
+<https://github.com/mrdoob/three.js>
+
 ## Music
 
 All background music in `music/` is **original music created for this project**.

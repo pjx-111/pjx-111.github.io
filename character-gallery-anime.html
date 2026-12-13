@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>云岛角色 · 松风棋馆</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; padding:28px; background:#141e2c; color:#f5e8d3; font-family:KaiTi,STKaiti,"Microsoft YaHei",serif; }
+  h1 { text-align:center; margin:0 0 6px; font-size:30px; letter-spacing:.12em; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; max-width:1120px; margin:0 auto; }
+  .card { background:radial-gradient(ellipse at 50% 18%,rgba(255,196,112,.12),rgba(16,11,8,.96)); border:1px solid rgba(234,200,130,.18); border-radius:18px; padding:12px; }
+  canvas { width:100%; aspect-ratio:1; border-radius:12px; background:transparent; }
+  .label { text-align:center; padding:10px 4px 4px; }
+  .label b { display:block; font-size:22px; letter-spacing:.16em; }
+  .label span { display:block; margin-top:5px; color:rgba(238,220,184,.62); font-size:14px; }
+  .gallery { max-width:1120px; margin:0 auto; }
+  .featured { display:grid; grid-template-columns:minmax(0, 1.6fr) minmax(255px, 1fr); background:#202c3d; border:1px solid #4a5c6b; border-radius:16px; overflow:hidden; }
+  .stage { position:relative; min-width:0; min-height:clamp(480px, 76vh, 740px); background:radial-gradient(ellipse at 50% 35%, #d7dce1 2%, #9baabf 78%); }
+  .stage canvas { position:absolute; inset:0; display:block; width:100%; height:100%; aspect-ratio:auto; border-radius:0; cursor:grab; touch-action:pan-y; }
+  .stage canvas:active { cursor:grabbing; }
+  .stage-status { position:absolute; inset:0; display:grid; place-items:center; margin:0; color:#49382d; padding:20px; text-align:center; pointer-events:none; }
+  .stage-status[hidden] { display:none; }
+  .controls { display:flex; flex-direction:column; justify-content:center; gap:20px; padding:clamp(20px, 4vw, 44px); }
+  .controls h1 { text-align:left; font-size:clamp(25px, 4vw, 35px); letter-spacing:.05em; margin:0; }
+  .controls p { margin:6px 0 0; color:#c4cbd2; font:14px/1.65 "Microsoft YaHei", sans-serif; }
+  fieldset { display:flex; flex-wrap:wrap; gap:7px; padding:0; margin:0; border:0; }
+  legend { color:#d9bf9a; padding:0; margin-bottom:8px; font:13px "Microsoft YaHei", sans-serif; }
+  .controls button { min-height:40px; padding:7px 12px; border:1px solid #526375; border-radius:6px; background:#2a394b; color:#f5e8d3; cursor:pointer; font:14px "Microsoft YaHei", sans-serif; }
+  .controls button:hover { border-color:#b69262; }
+  .controls button[aria-pressed="true"] { background:#81c6b5; color:#212c28; border-color:#81c6b5; }
+  .controls a { align-self:flex-start; color:#efd1a1; text-underline-offset:4px; }
+  .candidates { margin-top:22px; }
+  .candidates summary { margin-bottom:15px; color:#d9bf9a; cursor:pointer; }
+  #guide-roster button { flex:1 1 42%; text-align:left; }
+  #guide-roster button::before { content:""; display:inline-block; width:8px; height:8px; margin-right:8px; border-radius:50%; background:var(--character-color); }
+  .controls #equip-character { background:#e3bf84; color:#222c38; border-color:#e3bf84; align-self:flex-start; }
+  body.embedded { padding:0; }
+  .embedded .featured { min-height:100dvh; border-radius:0; border:0; }
+  .embedded .controls { padding:24px; }
+  .embedded h1 { font-size:clamp(22px, 3.1vw, 30px); letter-spacing:0; }
+  .embedded #return-to-island, .embedded .candidates { display:none; }
+  @media (max-width:720px) {
+    body { padding:12px; }
+    .featured { grid-template-columns:1fr; }
+    .stage { min-height:clamp(300px, 49svh, 520px); }
+    .embedded .stage { min-height:clamp(220px, 39svh, 400px); }
+    .embedded .controls { padding:14px 16px; gap:10px; }
+    .embedded .controls button { min-height:36px; padding-block:5px; }
+    .embedded legend { margin-bottom:6px; }
+    .controls { padding:18px; gap:13px; }
+    .grid { grid-template-columns:1fr; }
+  }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+</head>
+<body>
+<main class="gallery">
+  <section class="featured" aria-labelledby="guide-title">
+    <div class="stage">
+      <canvas id="guide-preview" aria-label="拖动旋转 3D 角色"></canvas>
+      <p id="guide-status" class="stage-status" role="status" hidden></p>
+    </div>
+    <div class="controls">
+      <div>
+        <h1 id="guide-title">栖云坪引路人</h1>
+        <p id="guide-description"></p>
+      </div>
+      <fieldset id="guide-roster" disabled><legend>角色</legend></fieldset>
+      <fieldset id="guide-views" disabled>
+        <legend>视角</legend>
+        <button type="button" data-yaw="0" aria-pressed="false">正面</button>
+        <button type="button" data-yaw="0.4" aria-pressed="true">斜前</button>
+        <button type="button" data-yaw="1.5707963267948966" aria-pressed="false">侧面</button>
+        <button type="button" data-yaw="3.141592653589793" aria-pressed="false">背面</button>
+      </fieldset>
+      <fieldset id="guide-actions" disabled>
+        <legend>动作</legend>
+        <button type="button" data-speed="0" aria-pressed="true">待机</button>
+        <button type="button" data-speed="4.3" aria-pressed="false">行走</button>
+        <button type="button" data-speed="6.88" aria-pressed="false">奔跑</button>
+        <button type="button" id="guide-jump">跳跃</button>
+      </fieldset>
+      <button type="button" id="equip-character" disabled>使用此角色</button>
+      <a id="return-to-island" href="./">返回松风棋馆</a>
+    </div>
+  </section>
+  <details class="candidates" id="candidate-list">
+    <summary>查看其他角色候选</summary>
+    <div class="grid" id="grid"></div>
+  </details>
+</main>
+<script type="module">
+import * as THREE from "three";
+import { roster, selectedCharacter, rememberCharacter } from "./scene/world/roster.js?v=2";
+import { createJump, requestJump, movePlayer } from "./scene/movement.js?v=2";
+
+const grid = document.getElementById("grid");
+const query = new URLSearchParams(location.search);
+const embedded = query.get("embed") === "1" && window.parent !== window;
+document.body.classList.toggle("embedded", embedded);
+
+function previewGuide() {
+  const canvas = document.getElementById("guide-preview");
+  const views = document.getElementById("guide-views");
+  const actions = document.getElementById("guide-actions");
+  const choices = document.getElementById("guide-roster");
+  const equip = document.getElementById("equip-character");
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
+  const models = new Map();
+  let choice;
+  let model;
+  let jump = createJump();
+  const previewPosition = new THREE.Vector3();
+  scene.add(new THREE.HemisphereLight(0xf3f6ff, 0x8591ad, 1.85));
+  camera.position.set(0, 1.22, 4.5);
+  camera.lookAt(0, 0.855, 0);
+  const key = new THREE.DirectionalLight(0xfff0dc, 2.0);
+  key.position.set(-2, 4, 3);
+  const rim = new THREE.DirectionalLight(0xe5fffc, 1.25);
+  rim.position.set(3, 3, -3);
+  scene.add(key, rim);
+
+  let speed = 0;
+  let yaw = 0.4;
+  let pointer = null;
+  let lastX = 0;
+  let lastFrame = 0;
+
+  function selectButton(field, selected) {
+    for (const button of field.querySelectorAll("[aria-pressed]")) {
+      button.setAttribute("aria-pressed", String(button === selected));
+    }
+  }
+
+  function show(entry) {
+    if (!models.has(entry.id)) models.set(entry.id, entry.create());
+    if (model) scene.remove(model.root);
+    choice = entry;
+    model = models.get(entry.id);
+    model.root.rotation.y = yaw;
+    jump = createJump();
+    previewPosition.set(0, jump.ground, 0);
+    model.root.position.y = 0;
+    model.update(0.016, speed, 0, motion.matches, jump);
+    scene.add(model.root);
+    document.getElementById("guide-title").textContent = entry.name;
+    document.getElementById("guide-description").textContent = entry.description;
+    selectButton(choices, choices.querySelector(`[data-character="${entry.id}"]`));
+  }
+
+  for (const entry of roster) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.character = entry.id;
+    button.style.setProperty("--character-color", entry.color);
+    button.textContent = entry.name.split(" · ").at(-1);
+    button.setAttribute("aria-pressed", "false");
+    button.addEventListener("click", () => show(entry));
+    choices.append(button);
+  }
+  show(roster.find(({ id }) => id === query.get("character")) ?? selectedCharacter());
+  equip.addEventListener("click", () => {
+    if (embedded) window.parent.postMessage({ type: "wuziqi-select-character", id: choice.id }, location.origin);
+    else {
+      rememberCharacter(choice.id);
+      location.href = "./";
+    }
+  });
+  if (embedded) document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") window.parent.postMessage({ type: "wuziqi-close-roster" }, location.origin);
+  });
+  views.addEventListener("click", ({ target }) => {
+    if (!target.matches("button")) return;
+    const { root } = model;
+    const angle = Number(target.dataset.yaw) - root.rotation.y;
+    yaw = root.rotation.y + Math.atan2(Math.sin(angle), Math.cos(angle));
+    selectButton(views, target);
+  });
+  actions.addEventListener("click", ({ target }) => {
+    if (target.id === "guide-jump") {
+      requestJump(jump);
+      return;
+    }
+    if (!target.matches("[data-speed]")) return;
+    speed = Number(target.dataset.speed);
+    selectButton(actions, target);
+  });
+  canvas.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    pointer = event.pointerId;
+    lastX = event.clientX;
+    yaw = model.root.rotation.y;
+    canvas.setPointerCapture(pointer);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== pointer) return;
+    const dx = event.clientX - lastX;
+    lastX = event.clientX;
+    if (!dx) return;
+    yaw += dx * 0.011;
+    selectButton(views, null);
+  });
+  canvas.addEventListener("lostpointercapture", (event) => {
+    if (event.pointerId === pointer) pointer = null;
+  });
+
+  new ResizeObserver(([entry]) => {
+    const { width, height } = entry.contentRect;
+    if (!width || !height) return;
+    const aspect = width / height;
+    const halfHeight = Math.max(1.02, 0.59 / aspect);
+    camera.top = halfHeight;
+    camera.bottom = -halfHeight;
+    camera.left = -halfHeight * aspect;
+    camera.right = halfHeight * aspect;
+    camera.updateProjectionMatrix();
+    renderer.setSize(width, height, false);
+    renderer.render(scene, camera);
+  }).observe(canvas);
+  views.disabled = false;
+  actions.disabled = false;
+  choices.disabled = false;
+  equip.disabled = false;
+  renderer.setAnimationLoop((now) => {
+    const dt = lastFrame ? Math.min((now - lastFrame) * 0.001, 0.05) : 0;
+    lastFrame = now;
+    const { root, update } = model;
+    const turn = (yaw - root.rotation.y) * (motion.matches ? 1 : 1 - Math.exp(-dt * 15));
+    root.rotation.y += turn;
+    movePlayer(previewPosition, jump, 0, 0, dt, null);
+    root.position.y = jump.height;
+    const framing = jump.height * 0.68;
+    camera.position.y = 1.22 + framing;
+    camera.lookAt(0, 0.855 + framing, 0);
+    update(dt, speed, turn, motion.matches, jump);
+    renderer.render(scene, camera);
+  });
+}
+
+try {
+  previewGuide();
+} catch (error) {
+  const status = document.getElementById("guide-status");
+  status.textContent = "无法打开 3D 预览，请使用支持 WebGL 的浏览器。";
+  status.hidden = false;
+  console.error("引路人预览启动失败", error);
+}
+
+function mat(color, opts = {}) {
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0, flatShading: false, ...opts });
+}
+function put(parent, geo, material, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, material); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+}
+function sphere(parent, r, material, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
+  const m = put(parent, new THREE.SphereGeometry(r, 18, 14), material, x, y, z); m.scale.set(sx, sy, sz); return m;
+}
+function capsule(parent, r, len, material, x, y, z, sx = 1, sy = 1, sz = 1) {
+  const m = put(parent, new THREE.CapsuleGeometry(r, len, 4, 10), material, x, y, z); m.scale.set(sx, sy, sz); return m;
+}
+function cone(parent, r, h, seg, material, x, y, z, rotX = 0, rotZ = 0) {
+  const m = put(parent, new THREE.ConeGeometry(r, h, seg), material, x, y, z); m.rotation.x = rotX; m.rotation.z = rotZ; return m;
+}
+function box(parent, w, h, d, material, x, y, z) { return put(parent, new THREE.BoxGeometry(w, h, d), material, x, y, z); }
+function star(parent, material, x, y, z, scale = 1) {
+  const s = new THREE.Group(); s.position.set(x, y, z); s.scale.setScalar(scale); parent.add(s);
+  // 小星星用五个柔和尖角近似，不引入外部贴图
+  const points = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5; const rad = i % 2 ? .035 : .085; points.push(new THREE.Vector2(rad * Math.cos(a), rad * Math.sin(a)));
+  }
+  // Shape 平面星
+  const shape = new THREE.Shape();
+  points.forEach((p, i) => i ? shape.lineTo(p.x, p.y) : shape.moveTo(p.x, p.y)); shape.closePath();
+  const m = put(s, new THREE.ExtrudeGeometry(shape, { depth:.025, bevelEnabled:true, bevelSize:.004, bevelThickness:.004, bevelSegments:2 }), material); return m;
+}
+
+function animeChibi(opts) {
+  const root = new THREE.Group();
+  const skin = mat(0xf1cfad); const hair = mat(opts.hair); const outfit = mat(opts.outfit); const accent = mat(opts.accent); const inner = mat(opts.inner || 0xf3b7c4); const white = mat(0xfff8ed); const ink = mat(0x31262a); const shoe = mat(opts.shoe || 0x40333d);
+  const headY = 1.20; const headR = .29;
+  // 圆润躯干 + 短袖 + 裙摆，不使用单一圆柱身体
+  const torso = sphere(root, .215, white, 0, .69, 0, 1.06, .93, .92); torso.scale.x = 1.05;
+  const collar = sphere(root, .115, outfit, 0, .855, .02, 1.45, .52, .85); collar.position.z = .06;
+  const skirtTop = put(root, new THREE.CylinderGeometry(.205, .32, .31, 16), outfit, 0, .49, 0); skirtTop.scale.z = .94;
+  const hem = put(root, new THREE.TorusGeometry(.30, .025, 5, 20), accent, 0, .34, 0); hem.rotation.x = Math.PI / 2; hem.scale.z = .94;
+  // 裙褶
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI * 2 / 12;
+    const pleat = box(root, .022, .22, .012, mat(opts.outfitDark || opts.outfit), Math.cos(a) * .295, .47, Math.sin(a) * .275);
+    pleat.rotation.y = -a; pleat.rotation.x = .12;
+  }
+  // 短圆腿 + 白膝袜 + 圆头鞋
+  for (const side of [-1, 1]) {
+    capsule(root, .045, .11, skin, side * .105, .25, .015);
+    const sock = put(root, new THREE.CylinderGeometry(.052, .052, .09, 10), white, side * .105, .16, .02); sock.scale.x = 1; 
+    const shoeM = sphere(root, .095, shoe, side * .115, .07, .08, 1.08, .55, 1.32); shoeM.position.y = .065;
+    const shoeTrim = put(root, new THREE.TorusGeometry(.052, .009, 4, 12, Math.PI), accent, side * .115, .095, .03); shoeTrim.rotation.x = Math.PI / 2; shoeTrim.scale.z = 1.2;
+    // 袖子 + 圆手
+    const arm = capsule(root, .052, .16, white, side * .245, .67, .015, 1, 1, 1); arm.rotation.z = side * -0.12;
+    const sleeve = sphere(root, .078, outfit, side * .235, .78, .01, 1.05, .68, .95);
+    const hand = sphere(root, .055, skin, side * .27, .53, .04); 
+    hand.position.x = side * .28;
+  }
+  // 蝴蝶结 / 系带
+  const bow = new THREE.Group(); bow.position.set(0, .88, .205); root.add(bow);
+  const bowL = sphere(bow, .06, accent, -.055, 0, 0, .95, .62, .35); const bowR = sphere(bow, .06, accent, .055, 0, 0, .95, .62, .35);
+  bowL.rotation.z = -.35; bowR.rotation.z = .35; sphere(bow, .032, accent, 0, 0, .025, .85, .85, .55);
+  // 头 + 动漫大眼 + 微表情
+  sphere(root, headR, skin, 0, headY, 0, 1.03, 1.02, .96);
+  const hairBase = sphere(root, headR * 1.035, hair, 0, headY + .045, -.055, 1.05, 1.02, 1.02); hairBase.position.z = -.04;
+  // 刘海
+  for (let i = -2; i <= 2; i++) {
+    const bang = cone(root, .055 + (i === 0 ? .012 : 0), .18 + (i % 2 ? .035 : 0), 4, hair, i * .095, headY + .24, .222, Math.PI, (i % 2 ? .08 : -.05));
+    bang.scale.x = .75; bang.scale.z = .55;
+  }
+  // 侧鬓
+  for (const side of [-1, 1]) {
+    const sideHair = sphere(root, .105, hair, side * .255, headY - .04, .015, .55, 1.42, .78); sideHair.rotation.z = side * .12;
+    const cheekStrand = cone(root, .045, .17, 4, hair, side * .225, headY - .15, .17, 0, side * -.45); cheekStrand.scale.z = .4;
+  }
+  // 眼睛
+  for (const side of [-1, 1]) {
+    const eye = sphere(root, .049, white, side * .105, headY + .02, .255, .84, 1.22, .42); eye.position.z = .262;
+    const pupil = sphere(root, .029, ink, side * .105, headY - .003, .295, .82, 1.12, .48); pupil.position.z = .291;
+    const highlight = sphere(root, .010, white, side * .096, headY + .035, .322, 1, 1, .5); highlight.position.x = side * .096;
+    const highlight2 = sphere(root, .005, white, side * .118, headY - .026, .323, 1, 1, .5); highlight2.position.x = side * .118;
+    // 眉毛 + 睫毛
+    const brow = box(root, .075, .009, .008, ink, side * .105, headY + .105, .288); brow.rotation.z = side * -.09;
+    const lash = cone(root, .022, .035, 4, ink, side * .145, headY + .045, .30, 0, side * 1.2); lash.scale.z = .25;
+    sphere(root, .034, inner, side * .172, headY - .055, .245, 1, .45, .25); // 腮红
+  }
+  // 嘴
+  const mouth = put(root, new THREE.TorusGeometry(.026, .0045, 4, 12, Math.PI), ink, 0, headY - .075, .302); mouth.rotation.z = Math.PI; mouth.scale.x = 1.15;
+  return root;
+}
+
+function schoolgirl() {
+  const root = animeChibi({ hair:0x4d425d, outfit:0x7ca9d9, accent:0xe995ad, shoe:0x3d3547, inner:0xf2a7b5 });
+  const hair = mat(0x4d425d); const accent = mat(0xe995ad); const white = mat(0xfff8ed);
+  // 双马尾
+  for (const side of [-1, 1]) {
+    sphere(root, .07, hair, side * .30, 1.24, -.04); 
+    const tail1 = sphere(root, .105, hair, side * .37, 1.08, -.10, .82, 1.25, .82); tail1.rotation.z = side * -.12;
+    const tail2 = sphere(root, .085, hair, side * .42, .91, -.13, .82, 1.12, .82); tail2.rotation.z = side * -.16;
+    const tip = sphere(root, .055, hair, side * .46, .77, -.15, .82, 1.0, .82); 
+    const tie = put(root, new THREE.TorusGeometry(.06, .014, 4, 12), accent, side * .305, 1.24, -.04); tie.rotation.x = Math.PI / 2; tie.scale.z = .6;
+  }
+  // 学院领
+  sphere(root, .05, white, -.11, .87, .23); sphere(root, .05, white, .11, .87, .23);
+  root.userData.label = ["A", "樱系双马尾", "圆脸 · 双马尾 · 学院短袖 · 百褶裙 · 蝴蝶结"];
+  return root;
+}
+
+function foxDress() {
+  const root = animeChibi({ hair:0xd99a62, outfit:0xd96f83, accent:0xf3b67b, shoe:0x5a3b4b, inner:0xf3a7af });
+  const hair = mat(0xd99a62); const accent = mat(0xf3b67b); const inner = mat(0xf4c6c4); const outfit = mat(0xd96f83);
+  // 狐耳
+  for (const side of [-1, 1]) {
+    const ear = cone(root, .105, .27, 4, hair, side * .15, 1.49, -.02, 0, side * .16); ear.scale.x = .78; ear.scale.z = .52;
+    const innerEar = cone(root, .055, .15, 4, inner, side * .15, 1.48, .01, 0, side * .16); innerEar.scale.x = .7; innerEar.scale.z = .38;
+  }
+  // 柔软短发卷 + 头饰
+  for (let i = -1; i <= 1; i++) sphere(root, .08, hair, i * .15, 1.38, -.10, .85, .62, .85);
+  const bow = new THREE.Group(); bow.position.set(-.20, 1.35, .22); bow.rotation.z = .35; root.add(bow);
+  sphere(bow, .045, accent, -.04, 0, 0, .85, .55, .35); sphere(bow, .045, accent, .04, 0, 0, .85, .55, .35); sphere(bow, .025, accent, 0, 0, .02); 
+  // 狐尾
+  sphere(root, .11, hair, .28, .55, -.30, .85, 1.35, .85); sphere(root, .07, inner, .31, .32, -.32, .9, .8, .9); sphere(root, .08, accent, .28, .65, -.32, .75, .55, .75);
+  // 领口
+  put(root, new THREE.TorusGeometry(.16, .025, 5, 18), accent, 0, .82, .12).rotation.x = Math.PI / 2;
+  root.userData.label = ["B", "狐耳甜心", "短卷发 · 狐耳 · 狐尾 · 蓬袖 · 红白蝴蝶结"];
+  return root;
+}
+
+function starWitch() {
+  const root = animeChibi({ hair:0x343146, outfit:0xa796cf, accent:0xefc86d, shoe:0x42364e, inner:0xe9a9c3 });
+  const hair = mat(0x343146); const accent = mat(0xefc86d); const outfit = mat(0xa796cf); const white = mat(0xfff8ed);
+  // 短发 + 呆毛 + 星星发卡
+  sphere(root, .09, hair, .08, 1.43, -.05, .9, .55, .9); cone(root, .035, .18, 4, hair, .02, 1.53, -.01, 0, -.25);
+  const pin = star(root, accent, -.17, 1.38, .26, .65); pin.rotation.z = .2;
+  // 尖顶小魔女帽
+  const hat = cone(root, .28, .34, 18, outfit, 0, 1.57, -.02); hat.scale.z = .92; hat.position.y = 1.56;
+  const brim = put(root, new THREE.CylinderGeometry(.37, .37, .035, 20), outfit, 0, 1.43, -.02); brim.scale.z = .9;
+  star(root, accent, 0, 1.91, -.02, .85);
+  // 短披肩 + 蓬袖
+  const cape = sphere(root, .25, outfit, 0, .72, -.24, 1.25, 1.25, .35); cape.rotation.x = .18; 
+  root.userData.label = ["C", "星星小魔女", "短发 · 星星发卡 · 尖顶帽 · 蓬袖 · 短披肩"];
+  return root;
+}
+
+function catBook() {
+  const root = animeChibi({ hair:0x302c3b, outfit:0x3c3646, accent:0xf1a7b4, shoe:0x28252f, inner:0xf2a8b4 });
+  const hair = mat(0x302c3b); const accent = mat(0xf1a7b4); const inner = mat(0xefb7bd); const cream = mat(0xf7edcf); const outfit = mat(0x3c3646);
+  // 猫耳 + 短双尾
+  for (const side of [-1, 1]) {
+    const ear = cone(root, .095, .23, 4, hair, side * .14, 1.49, -.02, 0, side * .12); ear.scale.x = .76; ear.scale.z = .48;
+    const innerEar = cone(root, .045, .12, 4, inner, side * .14, 1.48, .01, 0, side * .12); innerEar.scale.x = .65; innerEar.scale.z = .32;
+  }
+  sphere(root, .055, hair, .27, 1.28, -.07, .75, 1.05, .75); sphere(root, .045, hair, .29, 1.14, -.09, .75, 1.0, .75);
+  sphere(root, .055, hair, -.27, 1.28, -.07, .75, 1.05, .75); sphere(root, .045, hair, -.29, 1.14, -.09, .75, 1.0, .75);
+  // 发卡 + 内搭
+  const pin = star(root, accent, -.18, 1.36, .26, .55); pin.rotation.z = .25;
+  sphere(root, .12, cream, 0, .88, .20, 1.15, .45, .45);
+  // 书
+  const book = new THREE.Group(); book.position.set(.30, .55, .10); book.rotation.z = -.22; book.rotation.y = .25; root.add(book);
+  box(book, .19, .035, .15, accent, 0, 0, 0); box(book, .16, .04, .12, cream, 0, .025, 0); 
+  // 把书移到手边，补一枚手
+  root.userData.label = ["D", "猫耳小书姬", "猫耳 · 短双尾 · 黑白洋装 · 星星发卡 · 夹书"];
+  return root;
+}
+
+function renderCard(makeRoot) {
+  const root = makeRoot();
+  const [key, title, desc] = root.userData.label;
+  const card = document.createElement("section"); card.className = "card";
+  const canvas = document.createElement("canvas"); canvas.width = canvas.height = 600; card.appendChild(canvas);
+  const label = document.createElement("div"); label.className = "label"; label.innerHTML = `<b>${key} · ${title}</b><span>${desc}</span>`; card.appendChild(label); grid.appendChild(card);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true }); renderer.setPixelRatio(1); renderer.setSize(600,600,false); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene(); const camera = new THREE.PerspectiveCamera(31,1,.1,20); camera.position.set(.72,1.05,1.55); camera.lookAt(0,.84,0); scene.add(root);
+  scene.add(new THREE.HemisphereLight(0xfff5e5,0x4a3b32,1.15)); scene.add(new THREE.AmbientLight(0xffffff,.42));
+  const keyLight = new THREE.DirectionalLight(0xffe5c5,1.55); keyLight.position.set(-2,3,3); keyLight.castShadow = true; scene.add(keyLight); const fill = new THREE.DirectionalLight(0xb8d5e8,.5); fill.position.set(3,2,-2); scene.add(fill);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(1.15,48),new THREE.MeshStandardMaterial({color:0x51483d,roughness:1,transparent:true,opacity:.24})); ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground); renderer.render(scene,camera);
+}
+
+const candidates = document.getElementById("candidate-list");
+function showCandidates() {
+  if (!candidates.open) return;
+  candidates.removeEventListener("toggle", showCandidates);
+  [schoolgirl, foxDress, starWitch, catBook].forEach(renderCard);
+}
+candidates.addEventListener("toggle", showCandidates);
+</script>
+</body>
+</html>

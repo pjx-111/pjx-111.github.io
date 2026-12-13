@@ -67,6 +67,8 @@
   let aiToken = 0;
   let searchDeadline = 0;
   let searchTimeUp = false;
+  // 3D 场景壳使用：离开棋馆时暂停 AI 与临时弹层，不改变任何棋局规则
+  let sceneActive = true;
 
   const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   let reduceMotion = motionQuery.matches;
@@ -1375,6 +1377,50 @@
     requestRender();
   }
 
+  /* ============================================================
+   * 3D 场景适配层：只负责暂停/恢复与隐藏临时 UI
+   * ============================================================ */
+  function setSceneActive(active) {
+    sceneActive = !!active;
+    if (!sceneActive) {
+      // 让已经排队的 AI 回调失效；如果正在思考，回到“等待恢复”状态
+      aiToken++;
+      clearPending();
+      if (state.busy) {
+        state.busy = false;
+        updateStatus();
+        requestRender();
+      }
+      if (winAnim) winAnim.modalShown = true;
+      hideWinModal();
+      return;
+    }
+
+    requestRender();
+    if (state.mode === "pve" && state.turn === AI &&
+        state.status === "playing" && !state.busy) {
+      startAI(performance.now() + 260);
+    }
+  }
+
+  function getSnapshot() {
+    return {
+      mode: state.mode,
+      status: state.status,
+      winner: state.winner,
+      turn: state.turn,
+      moves: state.moves.length,
+      online: online.active,
+      busy: state.busy
+    };
+  }
+
+  function closeTransientUI() {
+    clearPending();
+    if (winAnim) winAnim.modalShown = true;
+    hideWinModal();
+  }
+
   function replayOnlineMoves(moves) {
     clearPending();
     activeDrops.clear();
@@ -1522,6 +1568,7 @@
   }
 
   function startAI(startAt) {
+    if (!sceneActive) return;
     if (state.mode !== "pve" || state.turn !== AI || state.status !== "playing" || state.busy) return;
     clearPending();
     state.busy = true;
@@ -1530,7 +1577,7 @@
     const token = ++aiToken;
     const wait = Math.max(0, startAt - performance.now());
     setTimeout(() => {
-      if (token !== aiToken || !state.busy || state.status !== "playing") return;
+      if (token !== aiToken || !sceneActive || !state.busy || state.status !== "playing") return;
       const best = bestMove();
       state.busy = false;
       if (best) applyMove(best[0], best[1], AI);
@@ -1835,6 +1882,9 @@
     syncOnline,
     setOnlineHooks,
     clearOnlinePending,
+    setSceneActive,
+    getSnapshot,
+    closeTransientUI,
     enterLocal(mode) {
       leaveOnline();
       setMode(mode === "pve" ? "pve" : "pvp");

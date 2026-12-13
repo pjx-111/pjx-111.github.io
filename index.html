@@ -7,9 +7,86 @@
 <title>松风棋馆 · 五子棋</title>
 <link rel="stylesheet" href="style.css?v=12">
 <link rel="stylesheet" href="lobby.css?v=4">
+<link rel="stylesheet" href="scene.css?v=7">
 </head>
 <body>
 <div class="glow"></div>
+
+<!-- ==================== 3D 云岛 / 棋馆 ==================== -->
+<div id="sceneRoot" aria-hidden="true">
+  <canvas id="sceneCanvas"></canvas>
+  <div id="sceneGameShade"></div>
+</div>
+
+<div id="exploreHud" hidden>
+  <header class="explore-brand">
+    <span class="explore-kicker">栖云坪</span>
+    <strong class="explore-title">松风棋馆</strong>
+  </header>
+
+  <div class="explore-tools">
+    <button id="sceneCharacterBtn" type="button" class="scene-pill-btn">角色</button>
+    <button id="sceneLobbyBtn" type="button" class="scene-pill-btn">联机大厅</button>
+    <button id="sceneHelpBtn" type="button" class="scene-pill-btn">操作</button>
+  </div>
+
+  <div id="sceneHelpPanel" class="scene-help-panel" hidden>
+    <p><b>WASD / 方向键</b><span>移动</span></p>
+    <p><b>单击画面后移动鼠标 / 单指拖动</b><span>转动视角</span></p>
+    <p><b>Esc</b><span>释放鼠标</span></p>
+    <p><b>滚轮 / 双指</b><span>拉近拉远</span></p>
+    <p><b>E / Enter</b><span>互动</span></p>
+    <p><b>Shift</b><span>快走</span></p>
+    <p><b>空格</b><span>跳跃</span></p>
+    <button id="sceneClassicBtn" class="scene-help-classic" type="button">离开云岛 · 经典大厅</button>
+  </div>
+
+  <div id="interactPrompt" class="interact-prompt" hidden>
+    <span class="interact-key">E</span>
+    <span id="interactText">步入棋馆</span>
+  </div>
+
+  <button id="mobileInteractBtn" class="mobile-interact" type="button" hidden>入馆</button>
+  <button id="mobileJumpBtn" class="mobile-interact mobile-jump" type="button" hidden>跳跃</button>
+
+  <div id="sceneJoystick" class="scene-joystick" hidden aria-hidden="true">
+    <span class="joystick-ring"></span>
+    <span class="joystick-thumb"></span>
+  </div>
+
+  <p id="exploreHint" class="explore-hint">点击画面控制视角 · WASD 移动 · 空格跳跃</p>
+</div>
+
+<dialog id="sceneCharacterDialog" class="scene-character-dialog" aria-labelledby="sceneCharacterTitle">
+  <header>
+    <h2 id="sceneCharacterTitle">选择角色</h2>
+    <form method="dialog"><button class="scene-pill-btn" aria-label="关闭角色选择">关闭</button></form>
+  </header>
+  <iframe id="sceneCharacterPreview" title="角色预览"></iframe>
+</dialog>
+
+<div id="sceneFade" class="scene-fade" aria-hidden="true"></div>
+
+<div id="sceneLoading" class="scene-loading" role="status" aria-live="polite">
+  <div class="scene-loading-card">
+    <span class="scene-loading-kicker">云海之上 · 灯已掌起</span>
+    <h2>松风棋馆</h2>
+    <p>正在展开栖云坪的暮色…</p>
+    <div class="scene-loading-track"><i id="sceneLoadingBar"></i></div>
+    <button id="sceneSkipBtn" type="button" class="scene-loading-skip">进入经典大厅</button>
+  </div>
+</div>
+
+<div id="exitHallDialog" class="dialog-overlay" role="dialog" aria-modal="true" aria-labelledby="exitHallTitle" hidden>
+  <div class="dialog-card exit-hall-card">
+    <h2 id="exitHallTitle">要离开棋馆吗？</h2>
+    <p class="dialog-sub" id="exitHallSub">棋局尚未终了。离开后棋局会留在案上，下次入馆可继续。</p>
+    <div class="dialog-actions">
+      <button id="exitStayBtn" type="button" class="ghost-btn">继续手谈</button>
+      <button id="exitConfirmBtn" type="button" class="primary">离开棋馆</button>
+    </div>
+  </div>
+</div>
 
 <!-- ==================== 大厅 ==================== -->
 <section id="lobbyView" class="lobby-view" aria-label="松风棋馆大厅">
@@ -20,6 +97,7 @@
       <p class="lobby-sub">夜深灯暖，落子有声 · 以棋会友</p>
     </div>
     <div class="lobby-user">
+      <button id="lobbyBackToIsland" class="ghost-btn island-back-btn" type="button" hidden>← 回到云岛</button>
       <button id="lobbyMusicBtn" class="ghost-btn music-btn" type="button" aria-pressed="false" title="开关背景音乐">
         <span class="music-note" aria-hidden="true">♪</span>
         <span id="lobbyMusicText">背景音乐</span>
@@ -120,6 +198,7 @@
 <section id="gameView" class="game-view" hidden>
   <div class="game-topbar">
     <button id="backToLobby" class="back-btn" type="button">← 回到大厅</button>
+    <button id="exitHallBtn" class="back-btn exit-hall-btn" type="button" hidden>离开棋馆</button>
     <div class="game-room-title">
       <span id="gameRoomGlyph" class="mini-glyph">松</span>
       <span id="gameRoomName">松风棋馆</span>
@@ -319,6 +398,7 @@
     <div class="modal-sub" id="modalSub"></div>
     <div class="modal-actions">
       <button class="restart-btn primary" id="modalRestart" type="button">再来一局</button>
+      <button class="restart-btn ghost-btn" id="modalExitHall" type="button" hidden>离开棋馆</button>
       <button class="restart-btn ghost-btn" id="modalLobby" type="button" hidden>回到大厅</button>
     </div>
   </div>
@@ -343,8 +423,17 @@
 <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
 
 <script src="audio.js?v=12"></script>
-<script src="game.js?v=12"></script>
+<script src="game.js?v=13"></script>
 <script src="chat.js?v=3"></script>
-<script src="lobby.js?v=9"></script>
+<script src="lobby.js?v=10"></script>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/three.module.js"
+  }
+}
+</script>
+<script type="module" src="scene/main.js?v=18"></script>
 </body>
 </html>

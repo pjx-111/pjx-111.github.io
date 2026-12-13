@@ -66,7 +66,7 @@
       "onlineWatchers", "onlineLeaveBtn", "onlineFeed", "watchBadge",
       "countdownOverlay", "countdownNumber", "countdownText",
       "modalRestart", "modalLobby", "toastStack", "musicToggle",
-      "localPvpBtn", "localPveBtn"
+      "localPvpBtn", "localPveBtn", "exitHallBtn", "lobbyBackToIsland"
     ].forEach((id) => { els[id] = $(id); });
   }
 
@@ -1068,7 +1068,10 @@
     if (els.gameView) els.gameView.hidden = true;
     if (els.tableBar) els.tableBar.hidden = !state.selectedId;
     if (els.lobbyView) els.lobbyView.classList.toggle("has-bar", !!state.selectedId);
-    if (window.WuziqiGame) window.WuziqiGame.leaveOnline();
+    // 3D 场景里暂停的本地棋局要留在案上，只有确实处于联机局时才清理棋盘。
+    if (window.WuziqiGame && window.WuziqiGame.isOnline && window.WuziqiGame.isOnline()) {
+      window.WuziqiGame.leaveOnline();
+    }
     if (els.modalLobby) els.modalLobby.hidden = true;
     if (els.modalRestart) {
       els.modalRestart.textContent = "再来一局";
@@ -1127,6 +1130,14 @@
 
   function openLocal(mode) {
     if (state.view === "online") leaveCurrentRoom(true);
+
+    // 3D 场景模式下，本地棋局交给云岛场景壳完成进门与入座。
+    if (window.WuziqiScene && window.WuziqiScene.isSceneMode &&
+        window.WuziqiScene.isSceneMode()) {
+      window.WuziqiScene.enterHallFromLobby(mode);
+      return;
+    }
+
     state.view = "local";
     if (els.lobbyView) els.lobbyView.hidden = true;
     if (els.gameView) {
@@ -1269,6 +1280,16 @@
         else showLobby();
       });
     }
+    if (els.exitHallBtn) {
+      els.exitHallBtn.addEventListener("click", () => {
+        if (window.WuziqiScene) window.WuziqiScene.requestExitHall();
+      });
+    }
+    if (els.lobbyBackToIsland) {
+      els.lobbyBackToIsland.addEventListener("click", () => {
+        if (window.WuziqiScene) window.WuziqiScene.closeLobbyOverlay();
+      });
+    }
     if (els.onlineLeaveBtn) {
       els.onlineLeaveBtn.addEventListener("click", () => leaveCurrentRoom(false));
     }
@@ -1336,6 +1357,21 @@
       }
     });
   }
+
+  /* ---------------- 3D 场景桥接 ---------------- */
+
+  function openOverlay() {
+    showLobby();
+  }
+
+  function closeOverlay() {
+    if (els.lobbyView) els.lobbyView.hidden = true;
+  }
+
+  window.WuziqiLobby = {
+    openOverlay,
+    closeOverlay
+  };
 
   /* ---------------- 初始化 ---------------- */
 
